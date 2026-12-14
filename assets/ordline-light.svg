@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 180" width="880" height="180" role="img" aria-label="ORDLINE">
+  <rect width="880" height="180" rx="8" fill="#f7f7f5" />
+  <rect x="0.5" y="0.5" width="879" height="179" rx="7.5" fill="none" stroke="#d5d6d2" />
+  <g transform="translate(40 25)">
+    <g transform="translate(0 6) scale(2.95)" fill="#101214">
+      <path d="M0 0h28v8H8v24h12v8H0zm32 0h8v40H24v-8h8zM12 12h16v16H12z" />
+    </g>
+    <text
+      x="143"
+      y="113"
+      fill="#101214"
+      font-family="Arial, Helvetica, sans-serif"
+      font-size="135"
+      font-weight="800"
+      letter-spacing="-6"
+      textLength="655"
+      lengthAdjust="spacingAndGlyphs"
+    >ORDLINE</text>
+  </g>
+</svg>
