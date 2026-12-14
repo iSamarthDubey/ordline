@@ -1,0 +1,28 @@
+@layer components {
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height-md);
+    color: var(--color-text-primary);
+    font-family: var(--brand-font-family);
+    font-size: var(--brand-wordmark-size);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .mark {
+    width: 1.1em;
+    height: 1.1em;
+    flex-shrink: 0;
+  }
+  .wordmark:hover { text-decoration: none; }
+  .wordmark:focus-visible {
+    outline: var(--focus-width) solid var(--focus-color);
+    outline-offset: var(--focus-offset);
+    border-radius: var(--radius-sm);
+  }
+}

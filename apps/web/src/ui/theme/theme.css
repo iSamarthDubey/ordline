@@ -1,0 +1,118 @@
+/* Workbench base typography and dense CA register table styles. */
+body {
+  font-family: var(--font-family-body);
+}
+
+/* Dense CA accounting registers & responsive header slots */
+.ca-header-bar {
+  width: 100%;
+  min-width: 0;
+}
+
+.ca-client-slot {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.ca-period-slot {
+  flex: 0 0 6.5rem;
+  width: 6.5rem;
+}
+
+.ca-filter-search {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.ca-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--edge-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+[class*="shadow-card"] .ca-table-wrap {
+  border-color: var(--edge-subtle);
+}
+
+.ca-table {
+  width: 100%;
+  min-width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--type-body-sm);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.ca-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-page);
+  border-bottom: 1px solid var(--edge-default);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--type-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ca-table tbody tr {
+  border-bottom: 1px solid var(--edge-subtle);
+  transition: background-color var(--motion-fast) ease;
+}
+
+.ca-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.ca-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.ca-table tbody tr[data-selected="true"] {
+  background: var(--surface-selected);
+}
+
+.ca-table tbody tr[data-clickable="true"] {
+  cursor: pointer;
+}
+
+.ca-table td {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-1);
+  vertical-align: middle;
+}
+
+.ca-table th[data-align="right"],
+.ca-table td[data-align="right"] {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ca-table-check {
+  width: var(--space-9);
+}
+
+.ca-pipeline-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--edge-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+
+.ca-pipeline-step:hover {
+  border-color: var(--color-border-emphasized);
+  background: var(--surface-hover);
+}

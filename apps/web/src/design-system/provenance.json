@@ -1,0 +1,381 @@
+{
+  "sourceProject": "Vritti",
+  "sourceDirectory": "dashboard/src/design-system",
+  "importedOn": "2026-10-16",
+  "authorization": "Project owner explicitly requested reuse in this project. Source project is proprietary; do not assume its license is MIT.",
+  "files": [
+    {
+      "source": "components/Input.tsx",
+      "sha256": "21b54e83ea80693b483e449d0df8e98d37beacb8a59ebb5349e4154895f7e88a"
+    },
+    {
+      "source": "components/Select.tsx",
+      "sha256": "d51759253c3138fef5caa7b8ee63760d8df405017b07fa39b9b280694553ed88"
+    },
+    {
+      "source": "components/TextArea.tsx",
+      "sha256": "4912c69be067931a733b3f2c94239562b205278b1af6e33b94484a8bda98c832"
+    },
+    {
+      "source": "controls/FieldFrame.tsx",
+      "sha256": "02c0b6245a0cb6c07d9d52b484586e3c333206a9f4e0509edd2ce357a924eb6c"
+    },
+    {
+      "source": "controls/field.ts",
+      "sha256": "8ee77ccf5ab8e0d37e131f58ff91902c2e8af3df5ff70c0458341d436880023d"
+    },
+    {
+      "source": "controls/controls.module.css",
+      "sha256": "e021b36877e53dfd78f9ba714a66dc9d2166a5ffec2ab53506fa72e20e3cdeb2"
+    },
+    {
+      "source": "components/Accordion.tsx",
+      "sha256": "a7ffa863379ceab59ac78e4e1a83a876366843cffcb258b5a0f8ee1d5558f2e9"
+    },
+    {
+      "source": "components/AddCard.tsx",
+      "sha256": "7da06df8b84046c1e3bcc397782dc26a1f686f60433241f2b12f2884d49d670e"
+    },
+    {
+      "source": "components/AlertBanner.tsx",
+      "sha256": "fe7784146a9fedc8264231d17428248e321643b3ad30afb8b33617fb2a524fd6"
+    },
+    {
+      "source": "components/Avatar.tsx",
+      "sha256": "b7546bcc2fda1bd5c4b41dc2c6fe7fa0c0f1e95e57de0372ad9ff122b6c11fe7"
+    },
+    {
+      "source": "components/Badge.tsx",
+      "sha256": "1cec6b4e66dbacc733ab1d2689f7a2267980d65bf534bed010c9416fde330996"
+    },
+    {
+      "source": "components/Button.tsx",
+      "sha256": "97be582cd39223b64b29984032071db701c77011634cc314d8b8e99b9ceccf69"
+    },
+    {
+      "source": "components/ButtonLink.tsx",
+      "sha256": "125f4bd9df692b8c9283906053e6f8c75c74535b33a5432fe4d08c4fb472fcbf"
+    },
+    {
+      "source": "components/Card.tsx",
+      "sha256": "8d7844184053c822350777181f342432a89bcbb28f1f7bb10b5cf1e82e4e4e9d"
+    },
+    {
+      "source": "components/Checkbox.tsx",
+      "sha256": "901cf795b48fb4d9fed033d2488d1cf77c73eead77eff8348901f67c42c36b0f"
+    },
+    {
+      "source": "components/ClickableCell.tsx",
+      "sha256": "129abe4439d350dfea1d3f11fb3da7d02932a65eaa50e51a15e0a93229e8f682"
+    },
+    {
+      "source": "components/CodeBadge.tsx",
+      "sha256": "917c2bff63a1108403842b67b0bad96e74c697ce3038dcb19520c28a9ab9ac87"
+    },
+    {
+      "source": "components/CommandOption.tsx",
+      "sha256": "342f078337db2edcbf0ffb5095f9eadddcad6866062b0008e1d0e26a356a10a5"
+    },
+    {
+      "source": "components/ConfirmDialog.tsx",
+      "sha256": "1a0f125d2a6428760746df6e639bc7dd122db3908e8feaf1bd84466db522a41e"
+    },
+    {
+      "source": "components/ContentGrid.tsx",
+      "sha256": "7258ddfac600e58aaa94df0c786d18d3e4393671caeaf241a5aaff0c9d2fee87"
+    },
+    {
+      "source": "components/data-status.ts",
+      "sha256": "46a2b3f188f279d03633d7d36fc20d43a3b541a5f415b0e5b2856fb383915187"
+    },
+    {
+      "source": "components/DataState.tsx",
+      "sha256": "59cb4b36274c1d0c7544be148fc6dbb4a3993b93d2f384078ecfe4087394881e"
+    },
+    {
+      "source": "components/DateInput.tsx",
+      "sha256": "7de187b7a6c284f354bebd594809eb1338c3c7c3571998bde958be13c0e1532b"
+    },
+    {
+      "source": "components/DetailField.tsx",
+      "sha256": "f90c074fdcf6efc2f3db9032ba261259d96b996fad2220d11eebb3ae86b16a32"
+    },
+    {
+      "source": "components/dropdown-menu.tsx",
+      "sha256": "ecae09f4c3eb3b1a67ace06da812bb17b9a6bd5da8341816ab1bf282853eaa6b"
+    },
+    {
+      "source": "components/EmptyState.tsx",
+      "sha256": "26a6fd713436f93cbb60a80f7335e1a10745d484852451da5a82e75982d400f1"
+    },
+    {
+      "source": "components/FeatureErrorBoundary.tsx",
+      "sha256": "34dd418af7415c799d11be9c897d36dc920a4c0b8841f4f7dafc3173a030cc4e"
+    },
+    {
+      "source": "components/FileUploadTrigger.tsx",
+      "sha256": "6c6f640e67ca68b09f45c1570f9e66f009c36c2a0de6785b991f969f1a34cd51"
+    },
+    {
+      "source": "components/FilterBar.tsx",
+      "sha256": "5b86b2183fd369ba2fe03dd9cf48544103ae0e5b34c7175087aac9b950b75fe7"
+    },
+    {
+      "source": "components/FormField.tsx",
+      "sha256": "676dabc4a144c8e5c6045ab5a048aa424daaa7759179c85f65abf81aad4932f4"
+    },
+    {
+      "source": "components/FormModal.tsx",
+      "sha256": "0d2f3f2bd45a2d5e8988083e2170abacc6bb1e81f3981d8512ab0297de5bed3d"
+    },
+    {
+      "source": "components/FullscreenDialog.tsx",
+      "sha256": "67caf6bb6d097a96013d593b8c619259e73d3593897930abdb67902b420853f3"
+    },
+    {
+      "source": "components/IconButton.tsx",
+      "sha256": "157f1fec605bf91b6f872086907c84bb2e844b90352fa8a3f95ce85e2c2da7d7"
+    },
+    {
+      "source": "components/index.ts",
+      "sha256": "37254a2ba434635bd3715dd9931683c6bc28f6a0a9b08b7093f615cf9a88cef7"
+    },
+    {
+      "source": "components/Modal.tsx",
+      "sha256": "e49dd1f75f2a25162bd1546d1c5a8deee02570adc50177ff0fa6595be9039588"
+    },
+    {
+      "source": "components/MultiSelect.tsx",
+      "sha256": "35bb71302217741e6c48a0d02833824bbe3b5b01efbc8c24c89dae7db16d3b97"
+    },
+    {
+      "source": "components/PageHeader.tsx",
+      "sha256": "5c3d66265b38636bc7f837cc518f0339e5bd461e8078b0c3ffc3e1c6e9ecb9b2"
+    },
+    {
+      "source": "components/PageMotion.tsx",
+      "sha256": "2c05ed224b69c3609579db7803045120b78728a08d45f26112af45bb7e616951"
+    },
+    {
+      "source": "components/Popover.tsx",
+      "sha256": "cfa76a0532ad3a6da37067471bc3c2f954d9cbd371f4fa92d0036b530101ac63"
+    },
+    {
+      "source": "components/Progress.tsx",
+      "sha256": "943eb2d30d18f23f6ce3f206514ba5d976a9819fd3a5f7f44f7193f91855afa0"
+    },
+    {
+      "source": "components/RadioGroup.tsx",
+      "sha256": "c4134292250bd6b7d9d90289e0d732b0d9db0d27ca604b3ca1b25a30d9c08e75"
+    },
+    {
+      "source": "components/Section.tsx",
+      "sha256": "6d2d361d95f81bd3e2ec05f1f252526dfd8fb7b53cb8c2767f4b334eaecbf0e9"
+    },
+    {
+      "source": "components/SectionHeader.tsx",
+      "sha256": "893746aca62ce7b34b7c7822957f24bd8e932fc15981865cec961a8264117b29"
+    },
+    {
+      "source": "components/SelectableCard.tsx",
+      "sha256": "83d32424ec064ccce1d430746bd59f572d7212807523e2f00f83a932bc24ff57"
+    },
+    {
+      "source": "components/Separator.tsx",
+      "sha256": "1fec7c72b2776204e75edf9e334c1c22120079d3362bafa00697c08b1dd51cbc"
+    },
+    {
+      "source": "components/Sheet.tsx",
+      "sha256": "04d762fc1a307dd665df3874ea0e75d1bacebfa0f1094b65041c95e4f321ac6f"
+    },
+    {
+      "source": "components/Skeleton.tsx",
+      "sha256": "4502e0b3d0c37859d3e95561a2fba3f65cab527eb12ec10ec01ccda41401e2be"
+    },
+    {
+      "source": "components/StatCard.tsx",
+      "sha256": "8a0a77d0de4778f04b5456519d3b227086fc7bf7e337a12d0080f5c76f6e1cca"
+    },
+    {
+      "source": "components/Switch.tsx",
+      "sha256": "4b39ac9856430e8d5fc036813e14a38b45b5fd289459a4956e68cc10b52f062d"
+    },
+    {
+      "source": "components/TabGroup.tsx",
+      "sha256": "37fca33116a60b474ea520ee4d077f693685b40950440cf3e139cfa0b71877e8"
+    },
+    {
+      "source": "components/Tabs.tsx",
+      "sha256": "f000b45a4d37bd72197227f7891e3104d5955d2912785452e1053df809b937d0"
+    },
+    {
+      "source": "components/ToggleChip.tsx",
+      "sha256": "9f0fcd88ec022a0142f0957fea461fa3f11cd773b1b470ea2672ced8c71143df"
+    },
+    {
+      "source": "components/Tooltip.tsx",
+      "sha256": "6e1f729172564e2ca7c5ad0a8f3d03d85ebbdac567ebd0da2dc6b8a00c33f319"
+    },
+    {
+      "source": "layout/Box.tsx",
+      "sha256": "0aa6d80b8b016e27b755658bfd8145807cdcb00c8c325c8a4cf7e9d6f0a43e58"
+    },
+    {
+      "source": "layout/Container.tsx",
+      "sha256": "9c7ff2114389b5d5a83cfb74514f0fde749b17985fc50a20b90b05efb39ee658"
+    },
+    {
+      "source": "layout/Grid.tsx",
+      "sha256": "8d6afd53ba090880d4bd41438d72916810bbe63fc78d0e64f0b395467b2d8b33"
+    },
+    {
+      "source": "layout/index.ts",
+      "sha256": "46f7bb29193cd87e654e4e2c795bbbe5cb5f69432dfd761d747a5f26a1d0b430"
+    },
+    {
+      "source": "layout/layout.module.css",
+      "sha256": "dd0552aa4c9a4c602a90b2b81fcb86b4ee5668bcbadef0e4fc2b3bf69a45391e"
+    },
+    {
+      "source": "layout/responsive.ts",
+      "sha256": "d6c8275857439aff27a03a21aa0a1dbf30bdc4a0b615360eb7fa3f84d941719a"
+    },
+    {
+      "source": "layout/Stack.tsx",
+      "sha256": "2851d12d3da6d81947a7c17c31b2863fa1d73f44c8238148f56c91439c2cc7a0"
+    },
+    {
+      "source": "layout/types.ts",
+      "sha256": "68dbdb82f07cc75c64d9da4694eee235f913799bb3ad29f685f9e51bb39817f9"
+    },
+    {
+      "source": "layout/utilities.generated.module.css",
+      "sha256": "d7ff95f51a2aea528a05af7677aa7e357c65ac5fa7a5dd8610d3a6b158559622"
+    },
+    {
+      "source": "typography/Heading.tsx",
+      "sha256": "84e7a5aea76401accb7f84fbda3dacec7bbf8b064e68303062b55f6a1e004f44"
+    },
+    {
+      "source": "typography/index.ts",
+      "sha256": "bf80a635241df4c96331345f3ca3db4bc425c062b65d32f9e7973e554113bb8f"
+    },
+    {
+      "source": "typography/Text.tsx",
+      "sha256": "50014f0933e41a8fde0284e13e5ccafc13ea75910f7dafc6977ab67203f3b773"
+    },
+    {
+      "source": "typography/typography.module.css",
+      "sha256": "778a77af2470157ec66b3a91caac28c46ba6c16bd79146f883440278c5a3eec0"
+    },
+    {
+      "source": "patterns/navigation/breadcrumbs.module.css",
+      "sha256": "7d927d9319340a4b64a4df95e3bca0ceb5628efefef4104c7baa4893ff906a94"
+    },
+    {
+      "source": "patterns/navigation/Breadcrumbs.tsx",
+      "sha256": "cab6bcb1209f159506575776340ba0e4bc432230cbd1a56edd84c884c08915fc"
+    },
+    {
+      "source": "patterns/navigation/navigation.module.css",
+      "sha256": "a3b291ac4f3d4c4a490183ef3689170375ce58066749d28dedd90309eadbdd91"
+    },
+    {
+      "source": "patterns/navigation/Navigation.tsx",
+      "sha256": "7c888bb0a8d4601690bda2e635bd6a9380f5fb6a76594668d929b1a05f5bb097"
+    },
+    {
+      "source": "patterns/navigation/PageNavigation.tsx",
+      "sha256": "db9630f2d9c6874544c8693a90ef783a573a7cc910979ab9b22832c73322eb48"
+    },
+    {
+      "source": "patterns/navigation/route.ts",
+      "sha256": "ae1d3718eec7d2b92af620849068abb7fd905d9a7a20890ec83720ca956231e6"
+    },
+    {
+      "source": "patterns/navigation/shell.module.css",
+      "sha256": "26a212b932f4c861e31a683abf1244360377001a4ca1e34dfa652331d2c38ad8"
+    },
+    {
+      "source": "patterns/navigation/ShellLayout.tsx",
+      "sha256": "71a8467a3b5efb7061d5e4ec13aa1413e1e52d7e0bb4b3005b20cf480b9f4667"
+    },
+    {
+      "source": "patterns/navigation/useShellNavigation.ts",
+      "sha256": "5705c58e24ea0010f470d188a0451c0a94b47bd14fe1f104dd016af79eb35d4e"
+    },
+    {
+      "source": "patterns/chat/AssistantPanel.tsx",
+      "sha256": "3ae6c009d55a9500d17e457073110aa0b6dc4eb23ff54ca7ce1c34de54a84d09"
+    },
+    {
+      "source": "patterns/chat/chat.module.css",
+      "sha256": "d2f2859e0e667f30d4f5f1c2bf74195f4f2a3d47b933a5a3fb49c91a2d684295"
+    },
+    {
+      "source": "patterns/chat/Chat.tsx",
+      "sha256": "8e3bbcc817cdbaffeb1da69a78ab8269b00e14317c9e5a575c6c31409164fc29"
+    },
+    {
+      "source": "patterns/chat/chat.variants.ts",
+      "sha256": "168e0161a9691fcc809d0139ae5bd05ee3163d4e365d238e4c6d94ea2f797bd3"
+    },
+    {
+      "source": "patterns/chat/ChatComposer.tsx",
+      "sha256": "e47cc40674b07918d85613b192b460ea526f0dc607c9e35ac2bcac6cde81956d"
+    },
+    {
+      "source": "patterns/chat/ChatMessage.tsx",
+      "sha256": "b7eeac4d4f7581a0514bde63f35c3b9799d3f2b2068fbbed6e879b929b860986"
+    },
+    {
+      "source": "patterns/chat/ChatSendButton.tsx",
+      "sha256": "f48c494b1ef1167255e687322cfab0a83068b16843db5fe8474fd780a0e909d1"
+    },
+    {
+      "source": "patterns/chat/ChatSurface.tsx",
+      "sha256": "55c4971f09be164647b42edd310ec17fe8a71409a080fdef7883be7fd9b7b1d2"
+    },
+    {
+      "source": "patterns/chat/ChatTranscript.tsx",
+      "sha256": "297c9f59c7ac3f5432655cfdd9d440e39778705c752c30db0bec64ba5c7185ae"
+    },
+    {
+      "source": "patterns/chat/ChatWelcome.tsx",
+      "sha256": "f0a5a26612970d46981a498f7b7d34c78bc651ec12446e5c55460a8b3a0f9fe4"
+    },
+    {
+      "source": "patterns/chat/ChatWorkspace.tsx",
+      "sha256": "242263aad5f768eef80cd279272347440cc22889403e780badbdf5622f572a5d"
+    },
+    {
+      "source": "patterns/chat/ConversationList.tsx",
+      "sha256": "2690117c2fa03f47d4a4b263fb9946ac7751c0c5b1340c5ad2b4af994df474ef"
+    },
+    {
+      "source": "patterns/chat/index.ts",
+      "sha256": "3f07286752f1337d2fde090e92cad8562e078acc0445c87cb8b749da5110b1df"
+    },
+    {
+      "source": "patterns/chat/panel-geometry.ts",
+      "sha256": "89dfa65d67640a10cd2aa6bded2053f9df5e56b5e6c849c783424cc7f6cf7133"
+    },
+    {
+      "source": "patterns/chat/README.md",
+      "sha256": "5d921bd2e12cf9dc315d6d9c5d094f901b4ed1f0da150cb2cd258297183f249a"
+    },
+    {
+      "source": "tokens.css",
+      "sha256": "e1012221d61dab4dcc0283a2938d01d2dcddc61362d67d720b1e15e0e15acbbb"
+    },
+    {
+      "source": "patterns/table/RowActions.tsx",
+      "sha256": "9808af29a9d2a79bee53100e9daed3527abb9649743f968f60fbb23f620791f5"
+    }
+  ],
+  "adaptations": [
+    "Select accepts native children as well as options; existing forms retain controlled semantics.",
+    "Tokens adapt Vritti semantic roles to the active Astryx palette and local fonts.",
+    "Product-specific copy and brand are owned by Dostudy config."
+  ]
+}

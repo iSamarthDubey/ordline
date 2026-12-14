@@ -1,0 +1,564 @@
+/* Astryx theme token bridges: active colours and fonts resolve through Astryx roles.
+   Web-only layout, typography and compatibility tokens remain owned here. */
+:root {
+  --brand-wordmark-size: 1.5rem;
+  --brand-font-family: var(--font-family-heading);
+  --brand-wordmark-weight: 750;
+  --brand-wordmark-tracking: -0.055em;
+  --shell-header-height: 4rem;
+  --shell-header-padding-inline: 1rem;
+  --shell-sidebar-padding: 0.875rem 0.75rem;
+  --shell-panel-gap: 0.75rem;
+  --navigation-row-height: 2.5rem;
+  --navigation-item-gap: 0.125rem;
+  --navigation-group-space: 0.5rem;
+  --navigation-icon-size: 1.375rem;
+  --shell-chrome-background: var(--color-background-surface);
+  --shell-content-background: var(--color-background-body);
+  --shell-divider-width: 1px;
+  --shell-divider-color: var(--color-border);
+  --shell-sidebar-width: 15rem;
+  --shell-sidebar-collapsed-width: 4.5rem;
+  --chart-height-md: 15rem;
+  --control-height-xs: 1.75rem;
+  --control-height-sm: 2rem;
+  --control-height-md: 2.75rem;
+  --control-height-lg: 3rem;
+  --textarea-min-height: 5rem;
+  --chat-composer-max-height: 8rem;
+  --chat-workspace-min-height: 24rem;
+  --chat-workspace-chrome-height: 13rem;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --focus-color: var(--color-accent);
+  --opacity-disabled: 0.5;
+  --motion-fast: 150ms;
+  --motion-normal: 200ms;
+  --z-dropdown: 60;
+  --z-dialog: 50;
+  --z-tooltip: 70;
+  /* ─── Brand: Ordline semantic theme aliases ─── */
+  --brand-50: var(--color-background-muted);
+  --brand-100: var(--color-background-muted);
+  --brand-200: var(--color-background-muted);
+  --brand-300: var(--color-accent);
+  --brand-400: var(--color-accent);
+  --brand-500: var(--color-accent);
+  --brand-600: var(--color-accent);
+  --brand-700: var(--color-accent);
+  --brand-800: var(--color-accent);
+  --brand-900: var(--color-accent);
+
+  /* ─── Theme surfaces ─── */
+  --surface-page: var(--color-background-body);
+  --surface-card: var(--color-background-surface);
+  --surface-elevated: var(--color-background-popover);
+  --surface-inset: var(--color-background-muted);
+  --surface-hover: var(--color-background-muted);
+  --surface-glass: var(--color-background-surface);
+  --overlay-backdrop: rgba(20, 18, 28, 0.4);
+
+  /* ─── Text hierarchy ─── */
+  --text-1: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-secondary);
+  --text-4: var(--color-text-secondary);
+
+  /* Action colors stay readable with white labels in both modes. */
+  --action-primary: var(--color-accent);
+  --action-primary-hover: var(--color-accent);
+  --action-danger: var(--color-error);
+  --action-danger-hover: var(--color-error);
+  --action-on-color: var(--color-on-accent);
+
+  /* ─── Theme borders ─── */
+  --edge-subtle: var(--color-border);
+  --edge-default: var(--color-border);
+  --edge-strong: var(--color-border);
+
+  /* ─── Status ─── */
+  --status-success: var(--color-success);
+  --status-success-bg: var(--color-background-muted);
+  --status-success-text: var(--color-success);
+  --status-warning: var(--color-warning);
+  --status-warning-bg: var(--color-background-muted);
+  --status-warning-text: var(--color-warning);
+  --status-danger: var(--color-error);
+  --status-danger-bg: var(--color-background-muted);
+  --status-danger-text: var(--color-error);
+  --status-info: var(--color-text-accent);
+  --status-info-bg: var(--color-background-muted);
+  --status-info-text: var(--color-text-primary);
+
+  /* ─── Shadows (violet-tinted bases) ─── */
+  --shadow-xs: 0 1px 2px rgba(20, 18, 28, 0.05);
+  --shadow-card: 0 1px 3px rgba(20, 18, 28, 0.06), 0 1px 2px rgba(20, 18, 28, 0.03);
+  --shadow-card-hover: 0 4px 12px rgba(20, 18, 28, 0.08), 0 1px 3px rgba(20, 18, 28, 0.04);
+  --shadow-elevated: 0 8px 30px rgba(20, 18, 28, 0.1), 0 2px 8px rgba(20, 18, 28, 0.05);
+  --shadow-brand-glow: 0 4px 14px rgba(124, 107, 245, 0.2);
+
+  /* Theme default follows native Astryx roles; explicit shape preferences override below. */
+  --radius-xs: var(--radius-inner);
+  --radius-sm: var(--radius-inner);
+  --radius-md: var(--radius-element);
+  --radius-lg: var(--radius-container);
+  --radius-xl: var(--radius-container);
+  --radius-2xl: var(--radius-page);
+  --radius-3xl: var(--radius-page);
+  --radius-4xl: var(--radius-page);
+  --radius-full: 9999px;
+
+  /* ─── Typography scale ─── */
+  --type-display: var(--text-display-1-size);     /* 28px — hero numbers, page metrics */
+  --type-h1: var(--text-heading-1-size);          /* 20px — page titles */
+  --type-h2: var(--text-heading-2-size);             /* 16px — card headers, section titles */
+  --type-h3: var(--text-heading-3-size);         /* 14px — subsection labels */
+  --type-body: var(--text-body-size);       /* 14px — default body text */
+  --type-body-sm: var(--text-supporting-size);   /* 13px — secondary text, nav labels */
+  --type-caption: var(--text-supporting-size);     /* 12px — metadata, timestamps */
+  --type-label: var(--text-label-size);     /* 11px — uppercase labels, column headers */
+  --type-micro: 0.625rem;      /* 10px — badges, keyboard hints */
+
+  --type-display-weight: var(--text-display-1-weight);
+  --type-display-leading: var(--text-display-1-leading);
+  --type-display-tracking: -0.02em;
+  --type-h1-weight: var(--text-heading-1-weight);
+  --type-h1-leading: var(--text-heading-1-leading);
+  --type-h1-tracking: -0.015em;
+  --type-h2-weight: var(--text-heading-2-weight);
+  --type-h2-leading: var(--text-heading-2-leading);
+  --type-h2-tracking: -0.01em;
+  --type-h3-weight: var(--text-heading-3-weight);
+  --type-h3-leading: var(--text-heading-3-leading);
+  --type-h3-tracking: 0;
+  --type-body-weight: var(--text-body-weight);
+  --type-body-leading: var(--text-body-leading);
+  --type-body-tracking: 0;
+  --type-body-sm-weight: var(--text-supporting-weight);
+  --type-body-sm-leading: var(--text-supporting-leading);
+  --type-body-sm-tracking: 0;
+  --type-caption-weight: var(--text-supporting-weight);
+  --type-caption-leading: var(--text-supporting-leading);
+  --type-caption-tracking: 0.01em;
+  --type-label-weight: var(--text-label-weight);
+  --type-label-leading: var(--text-label-leading);
+  --type-label-tracking: 0.06em;
+  --type-micro-weight: 500;
+  --type-micro-leading: 1.3;
+  --type-micro-tracking: 0.04em;
+
+  /* ─── Spacing Scale (4px base) ─── */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ─── Spacing ─── */
+  --space-section: 5rem;
+  --space-card: 1.25rem;
+  --space-page-x: 1.5rem;
+
+  --breakpoint-sm: 40rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --container-readable: 44rem;
+  --container-content: 64rem;
+  --container-wide: 80rem;
+
+  /* ─── shadcn compat layer ─── */
+  --background: var(--color-background-body);
+  --foreground: var(--color-text-primary);
+  --card: var(--color-background-surface);
+  --card-foreground: var(--color-text-primary);
+  --popover: var(--color-background-popover);
+  --popover-foreground: var(--color-text-primary);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-on-accent);
+  --secondary: var(--color-background-surface);
+  --secondary-foreground: var(--color-text-primary);
+  --muted: var(--color-background-muted);
+  --muted-foreground: var(--color-text-secondary);
+  --accent: var(--color-background-muted);
+  --accent-foreground: var(--color-text-primary);
+  --destructive: var(--color-error);
+  --input: var(--color-border);
+  --ring: var(--color-accent);
+  --border: var(--color-border);
+
+  --chart-1: var(--color-data-categorical-blue);
+  --chart-2: var(--color-data-categorical-green);
+  --chart-3: var(--color-data-categorical-orange);
+  --chart-4: var(--color-data-categorical-purple);
+  --chart-5: var(--color-data-categorical-pink);
+
+  --radius: 0.625rem;
+
+  --sidebar: var(--color-background-surface);
+  --sidebar-foreground: var(--color-text-primary);
+  --sidebar-primary: var(--color-accent);
+  --sidebar-primary-foreground: var(--color-on-accent);
+  --sidebar-accent: var(--color-background-muted);
+  --sidebar-accent-foreground: var(--color-text-primary);
+  --sidebar-border: var(--color-border);
+  --sidebar-ring: var(--color-accent);
+}
+
+/* ─── Dark Mode ─── */
+.dark {
+  /* ─── Brand: Ordline semantic theme aliases (dark mode) ─── */
+  --brand-50: var(--color-background-muted);
+  --brand-100: var(--color-background-muted);
+  --brand-200: var(--color-background-muted);
+  --brand-300: var(--color-accent);
+  --brand-400: var(--color-accent);
+  --brand-500: var(--color-accent);
+  --brand-600: var(--color-accent);
+  --brand-700: var(--color-accent);
+  --brand-800: var(--color-accent);
+  --brand-900: var(--color-accent);
+
+  /* ─── Surfaces (violet-tinted dark) ─── */
+  --surface-page: var(--color-background-body);
+  --surface-card: var(--color-background-surface);
+  --surface-elevated: var(--color-background-popover);
+  --surface-inset: var(--color-background-muted);
+  --surface-hover: var(--color-background-muted);
+  --surface-glass: var(--color-background-surface);
+  --overlay-backdrop: rgba(0, 0, 0, 0.6);
+
+  /* ─── Text (violet-tinted) ─── */
+  --text-1: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-secondary);
+  --text-4: var(--color-text-secondary);
+
+  /* ─── Borders (violet-tinted) ─── */
+  --edge-subtle: var(--color-border);
+  --edge-default: var(--color-border);
+  --edge-strong: var(--color-border);
+
+  --status-success: var(--color-success);
+  --status-success-bg: var(--color-background-muted);
+  --status-success-text: var(--color-success);
+  --status-warning: var(--color-warning);
+  --status-warning-bg: var(--color-background-muted);
+  --status-warning-text: var(--color-warning);
+  --status-danger: var(--color-error);
+  --status-danger-bg: var(--color-background-muted);
+  --status-danger-text: var(--color-error);
+  --status-info: var(--color-text-accent);
+  --status-info-bg: var(--color-background-muted);
+  --status-info-text: var(--color-text-primary);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-elevated: 0 8px 30px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-brand-glow: 0 4px 18px rgba(155, 138, 251, 0.3);
+
+  /* shadcn compat */
+  --background: var(--color-background-body);
+  --foreground: var(--color-text-primary);
+  --card: var(--color-background-surface);
+  --card-foreground: var(--color-text-primary);
+  --popover: var(--color-background-popover);
+  --popover-foreground: var(--color-text-primary);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-on-accent);
+  --secondary: var(--color-background-surface);
+  --secondary-foreground: var(--color-text-primary);
+  --muted: var(--color-background-muted);
+  --muted-foreground: var(--color-text-secondary);
+  --accent: var(--color-background-muted);
+  --accent-foreground: var(--color-text-primary);
+  --destructive: var(--color-error);
+  --input: var(--color-border);
+  --ring: var(--color-accent);
+  --border: var(--color-border);
+
+  --chart-1: var(--color-data-categorical-blue);
+  --chart-2: var(--color-data-categorical-green);
+  --chart-3: var(--color-data-categorical-orange);
+  --chart-4: var(--color-data-categorical-purple);
+  --chart-5: var(--color-data-categorical-pink);
+
+  --sidebar: var(--color-background-surface);
+  --sidebar-foreground: var(--color-text-primary);
+  --sidebar-primary: var(--color-accent);
+  --sidebar-primary-foreground: var(--color-on-accent);
+  --sidebar-accent: var(--color-background-muted);
+  --sidebar-accent-foreground: var(--color-text-primary);
+  --sidebar-border: var(--color-border);
+  --sidebar-ring: var(--color-accent);
+}
+
+/* ─── Tailwind v4 theme registration ─── */
+@theme reference inline {
+  --spacing-0: var(--space-0);
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-10: var(--space-10);
+  --spacing-12: var(--space-12);
+  --text-xs: var(--type-caption);
+  --text-sm: var(--type-body);
+  --text-base: var(--type-h2);
+  --text-lg: var(--type-h1);
+  --text-2xl: var(--type-display);
+  --color-action-primary-hover: var(--action-primary-hover);
+  --color-action-danger: var(--action-danger);
+  --color-action-danger-hover: var(--action-danger-hover);
+  --color-action-on-color: var(--action-on-color);
+  /* Brand */
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+
+  /* Surfaces */
+  --color-surface-page: var(--surface-page);
+  --color-surface-card: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-inset: var(--surface-inset);
+  --color-surface-hover: var(--surface-hover);
+  --color-overlay-backdrop: var(--overlay-backdrop);
+
+  /* Radii */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+
+  /* Shadows */
+  --shadow-xs: var(--shadow-xs);
+  --shadow-card: var(--shadow-card);
+  --shadow-card-hover: var(--shadow-card-hover);
+  --shadow-elevated: var(--shadow-elevated);
+  --shadow-brand-glow: var(--shadow-brand-glow);
+
+  /* Text */
+  --color-text-1: var(--text-1);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-text-4: var(--text-4);
+
+  /* Edges */
+  --color-edge-subtle: var(--edge-subtle);
+  --color-edge-default: var(--edge-default);
+  --color-edge-strong: var(--edge-strong);
+
+  /* Status */
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-status-info: var(--status-info);
+  --color-status-success-text: var(--status-success-text);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-danger-text: var(--status-danger-text);
+  --color-status-info-text: var(--status-info-text);
+  --color-surface-glass: var(--surface-glass);
+
+  /* Fonts */
+  --font-sans: var(--font-family-body);
+  --font-display: var(--font-family-heading);
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* shadcn compat */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-border: var(--border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-xs: var(--radius-xs);
+  --radius-3xl: var(--radius-3xl);
+  --radius-4xl: var(--radius-4xl);
+}
+
+/* Re-evaluate semantic aliases inside independently themed component scopes. */
+[data-astryx-theme] {
+  --radius: var(--radius-element);
+  --radius-xs: var(--radius-inner);
+  --radius-sm: var(--radius-inner);
+  --radius-md: var(--radius-element);
+  --radius-lg: var(--radius-container);
+  --radius-xl: var(--radius-container);
+  --radius-2xl: var(--radius-page);
+  --radius-3xl: var(--radius-page);
+  --radius-4xl: var(--radius-page);
+  --focus-color: var(--color-accent);
+  --brand-50: var(--color-background-muted);
+  --brand-100: var(--color-background-muted);
+  --brand-200: var(--color-background-muted);
+  --brand-300: var(--color-accent);
+  --brand-400: var(--color-accent);
+  --brand-500: var(--color-accent);
+  --brand-600: var(--color-accent);
+  --brand-700: var(--color-accent);
+  --brand-800: var(--color-accent);
+  --brand-900: var(--color-accent);
+  --surface-page: var(--color-background-body);
+  --surface-card: var(--color-background-surface);
+  --surface-elevated: var(--color-background-popover);
+  --surface-inset: var(--color-background-muted);
+  --surface-hover: var(--color-background-muted);
+  --surface-glass: var(--color-background-surface);
+  --text-1: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-secondary);
+  --text-4: var(--color-text-secondary);
+  --action-primary: var(--color-accent);
+  --action-primary-hover: var(--color-accent);
+  --action-danger: var(--color-error);
+  --action-danger-hover: var(--color-error);
+  --action-on-color: var(--color-on-accent);
+  --edge-subtle: var(--color-border);
+  --edge-default: var(--color-border);
+  --edge-strong: var(--color-border);
+  --status-success: var(--color-success);
+  --status-success-bg: var(--color-background-muted);
+  --status-success-text: var(--color-success);
+  --status-warning: var(--color-warning);
+  --status-warning-bg: var(--color-background-muted);
+  --status-warning-text: var(--color-warning);
+  --status-danger: var(--color-error);
+  --status-danger-bg: var(--color-background-muted);
+  --status-danger-text: var(--color-error);
+  --status-info: var(--color-text-accent);
+  --status-info-bg: var(--color-background-muted);
+  --status-info-text: var(--color-text-primary);
+  --type-display: var(--text-display-1-size);
+  --type-h1: var(--text-heading-1-size);
+  --type-h2: var(--text-heading-2-size);
+  --type-h3: var(--text-heading-3-size);
+  --type-body: var(--text-body-size);
+  --type-body-sm: var(--text-supporting-size);
+  --type-caption: var(--text-supporting-size);
+  --type-label: var(--text-label-size);
+  --type-display-weight: var(--text-display-1-weight);
+  --type-display-leading: var(--text-display-1-leading);
+  --type-h1-weight: var(--text-heading-1-weight);
+  --type-h1-leading: var(--text-heading-1-leading);
+  --type-h2-weight: var(--text-heading-2-weight);
+  --type-h2-leading: var(--text-heading-2-leading);
+  --type-h3-weight: var(--text-heading-3-weight);
+  --type-h3-leading: var(--text-heading-3-leading);
+  --type-body-weight: var(--text-body-weight);
+  --type-body-leading: var(--text-body-leading);
+  --type-body-sm-weight: var(--text-supporting-weight);
+  --type-body-sm-leading: var(--text-supporting-leading);
+  --type-caption-weight: var(--text-supporting-weight);
+  --type-caption-leading: var(--text-supporting-leading);
+  --type-label-weight: var(--text-label-weight);
+  --type-label-leading: var(--text-label-leading);
+  --background: var(--color-background-body);
+  --foreground: var(--color-text-primary);
+  --card: var(--color-background-surface);
+  --card-foreground: var(--color-text-primary);
+  --popover: var(--color-background-popover);
+  --popover-foreground: var(--color-text-primary);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-on-accent);
+  --secondary: var(--color-background-surface);
+  --secondary-foreground: var(--color-text-primary);
+  --muted: var(--color-background-muted);
+  --muted-foreground: var(--color-text-secondary);
+  --accent: var(--color-background-muted);
+  --accent-foreground: var(--color-text-primary);
+  --destructive: var(--color-error);
+  --input: var(--color-border);
+  --ring: var(--color-accent);
+  --border: var(--color-border);
+  --chart-1: var(--color-data-categorical-blue);
+  --chart-2: var(--color-data-categorical-green);
+  --chart-3: var(--color-data-categorical-orange);
+  --chart-4: var(--color-data-categorical-purple);
+  --chart-5: var(--color-data-categorical-pink);
+  --sidebar: var(--color-background-surface);
+  --sidebar-foreground: var(--color-text-primary);
+  --sidebar-primary: var(--color-accent);
+  --sidebar-primary-foreground: var(--color-on-accent);
+  --sidebar-accent: var(--color-background-muted);
+  --sidebar-accent-foreground: var(--color-text-primary);
+  --sidebar-border: var(--color-border);
+  --sidebar-ring: var(--color-accent);
+}
+
+/* User overrides are bounded semantic roles, independent of the selected palette. */
+:root[data-shape="sharp"],
+:root[data-shape="sharp"] [data-astryx-theme] {
+  --radius-element: 0px; --radius-inner: 0px; --radius-container: 0px; --radius-page: 0px;
+  --radius-xs: 0px; --radius-sm: 0px; --radius-md: 0px; --radius-lg: 0px;
+  --radius-xl: 0px; --radius-2xl: 0px; --radius-3xl: 0px; --radius-4xl: 0px;
+}
+:root[data-shape="rounded"],
+:root[data-shape="rounded"] [data-astryx-theme] {
+  --radius-element: 12px; --radius-inner: 8px; --radius-container: 20px; --radius-page: 24px;
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 12px; --radius-lg: 16px;
+  --radius-xl: 20px; --radius-2xl: 24px; --radius-3xl: 28px; --radius-4xl: 32px;
+}
+:root[data-density="compact"] {
+  --shell-header-height: 3.5rem; --shell-header-padding-inline: 0.75rem;
+  --shell-sidebar-width: 13rem; --shell-sidebar-collapsed-width: 4.25rem;
+  --shell-sidebar-padding: 0.875rem 0.625rem; --shell-panel-gap: 0.5rem;
+  --navigation-row-height: 2.375rem; --navigation-item-gap: 0.125rem;
+  --navigation-group-space: 0.375rem; --navigation-icon-size: 1.25rem;
+  --control-height-md: 2.25rem;
+  --space-card: 1rem;
+  --app-page-padding-block: var(--spacing-6); --app-page-padding-inline: var(--spacing-4);
+}
+:root[data-density="spacious"] {
+  --shell-header-height: 4.5rem; --shell-header-padding-inline: 1.5rem;
+  --shell-sidebar-width: 17rem; --shell-sidebar-collapsed-width: 5rem;
+  --shell-sidebar-padding: 1rem; --shell-panel-gap: 1rem;
+  --navigation-row-height: 2.75rem; --navigation-item-gap: 0.25rem;
+  --navigation-group-space: 0.75rem; --navigation-icon-size: 1.25rem;
+  --control-height-md: 3rem; --space-card: 2rem;
+  --app-page-padding-block: var(--spacing-10); --app-page-padding-inline: var(--spacing-8);
+}
+@media (pointer: coarse), (max-width: 48rem) {
+  :root[data-density="compact"] { --control-height-md: 2.75rem; }
+}

@@ -1,6 +1,6 @@
-# Master Architecture & Engineering Standard
+# Ordline — Master Architecture & Engineering Standard
 
-**Product:** AI-Native Accounting, Reconciliation & Statutory Compliance Workbench (India-First)  
+**Product:** Ordline — AI-Native Accounting, Reconciliation & Statutory Compliance Workbench (India-First)  
 **Architecture Style:** Modular Monorepo — Deterministic Core (`apps/api`) + Isolated AI/RAG Runtime (`apps/ai`) + Outbound ERP Connectors (`apps/connectors`) + Frontend (`apps/web`)
 
 ---
@@ -9,8 +9,8 @@
 
 ```text
 .
-├── .github/                  # CI workflows (ruff, pyright, pytest, build)
 ├── docs/                     # Architecture specs & ADRs
+├── pages/                    # Static Ordline landing page (`index.html`, `styles.css`, `app.js`)
 ├── apps/
 │   ├── api/                  # Deterministic Core: Clients, Math Gate, Double-Entry Ledger, Recon, Tally XML
 │   ├── ai/                   # AI Runtime: OCR/Parsing, 7-Stage Hybrid RAG, LangGraph Agents

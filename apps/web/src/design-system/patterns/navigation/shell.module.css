@@ -1,0 +1,86 @@
+@layer components {
+/* Shell boundaries never scroll, including when the browser reveals focus. */
+.root { position: fixed; inset: 0; display: flex; width: 100%; height: 100dvh; overflow: clip; background: var(--surface-page); color: var(--text-1); }
+.workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: clip; container-type: inline-size; container-name: workspace; }
+.body { display: flex; flex: 1; min-height: 0; background: var(--shell-chrome-background); }
+.main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: var(--space-3); background: var(--shell-content-background); container: page-content / inline-size; }
+.main:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: calc(-1 * var(--focus-offset)); }
+.header { display: grid; grid-template-columns: minmax(0,1fr) auto; flex-shrink: 0; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); min-height: var(--shell-header-height); background: var(--shell-chrome-background); border-bottom: var(--shell-divider-width) solid var(--shell-divider-color); }
+.identity { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.leading, .actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.actions { justify-self: end; }
+.search { grid-column: 1 / -1; min-width: 0; width: 100%; }
+.context { display: none; min-width: 0; overflow: hidden; }
+.brand { display: flex; align-items: center; gap: var(--space-2); color: var(--text-1); font-size: var(--type-h2); font-weight: var(--type-h2-weight); text-decoration: none; }
+.brand:focus-visible { outline: var(--focus-width) solid var(--focus-color); outline-offset: var(--focus-offset); border-radius: var(--radius-sm); }
+.brand img { height: var(--space-6); max-width: var(--space-8); object-fit: contain; }
+.brandName, .desktopOnly, .secondaryAction { display: none; }
+.brandName { max-width: 10rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sidebar { display: none; }
+.sidebarScroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scroll-padding-block: var(--space-2); }
+.sidebarFooter { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-1); margin-block-start: var(--space-2); padding-block-start: var(--space-3); border-top: var(--shell-divider-width) solid var(--shell-divider-color); }
+.mobileOnly { display: inline-flex; flex-shrink: 0; }
+.main, .sidebarScroll { scrollbar-width: none; }
+.main::-webkit-scrollbar, .sidebarScroll::-webkit-scrollbar { display: none; }
+.skipLink { position: fixed; z-index: var(--z-tooltip); top: var(--space-2); left: var(--space-2); transform: translateY(-200%); padding: var(--space-3); background: var(--surface-elevated); color: var(--text-1); border: 1px solid var(--edge-default); border-radius: var(--radius-md); }
+.skipLink:focus { transform: translateY(0); outline: var(--focus-width) solid var(--focus-color); }
+@media (min-width: 48rem) {
+  .header { gap: var(--space-3); grid-template-columns: minmax(0,1fr) minmax(18rem,32rem) auto; }
+  .search { grid-column: auto; }
+}
+@media (min-width: 64rem) {
+  .header { padding-inline: var(--shell-header-padding-inline); grid-template-columns: minmax(0,1fr) minmax(20rem,34rem) auto; }
+  .brandName { display: block; }
+  .context { display: block; flex: 1; }
+  .desktopOnly { display: inline-flex; }
+  .mobileOnly { display: none; }
+  .sidebar { display: flex; flex-direction: column; width: var(--shell-sidebar-width); flex-shrink: 0; min-height: 0; padding: var(--shell-sidebar-padding); background: var(--shell-chrome-background); border-inline-end: var(--shell-divider-width) solid var(--shell-divider-color); }
+  .root[data-collapsed] .sidebar { width: var(--shell-sidebar-collapsed-width); }
+  .main { padding: var(--space-4); }
+  :global(:root[data-layout="inset"]) .main {
+    margin: var(--shell-panel-gap);
+    border: var(--shell-divider-width) solid var(--shell-divider-color);
+    border-radius: var(--radius-page);
+  }
+  :global(:root[data-layout="floating"]) .root {
+    padding: var(--shell-panel-gap);
+    gap: var(--shell-panel-gap);
+  }
+  :global(:root[data-layout="floating"]) .workspace {
+    gap: var(--shell-panel-gap);
+  }
+  :global(:root[data-layout="floating"]) .header,
+  :global(:root[data-layout="floating"]) .sidebar,
+  :global(:root[data-layout="floating"]) .main {
+    border: var(--shell-divider-width) solid var(--shell-divider-color);
+    border-radius: var(--radius-page);
+    box-shadow: var(--shadow-xs);
+  }
+  :global(:root[data-layout="floating"]) .body {
+    gap: var(--shell-panel-gap);
+    background: transparent;
+  }
+}
+@media (min-width: 80rem) { .secondaryAction { display: inline-flex; } }
+@container workspace (max-width: 60rem) {
+  .header { grid-template-columns: minmax(0,1fr) auto; }
+  .search { grid-column: 1 / -1; }
+  .context { display: none; }
+}
+
+/* Reclaim the action column when every action is explicitly hidden. */
+.actions:not(:has(> :not([hidden]))) { display: none; }
+.header:not(:has(> .actions > :not([hidden]))) { grid-template-columns: minmax(0,1fr) minmax(18rem,32rem); }
+@container workspace (max-width: 60rem) {
+  .header:not(:has(> .actions > :not([hidden]))) { grid-template-columns: minmax(0,1fr); }
+}
+
+/* At very short window heights, keep every destination reachable in one viewport. */
+@media (min-width: 64rem) and (max-height: 32rem) {
+  .sidebar { overflow-y: auto; scrollbar-width: none; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebarScroll { flex: none; overflow: visible; }
+  .sidebarFooter { margin-block-start: auto; }
+}
+
+}

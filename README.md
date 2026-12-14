@@ -1,11 +1,11 @@
-# Ganak
+# Ordline
 
 **Applied AI for compliance teams.**
 
 It is the 9th. Forty client books, each with its own Tally company, and the paperwork
 is still a PDF and a spreadsheet. Someone has to type it in.
 
-We read the papers, recomputes every total in plain Python, and drafts the entry.
+Ordline reads the papers, recomputes every total in plain Python, and drafts the entry.
 Nothing reaches Tally until a human approves it.
 
 ---
@@ -96,7 +96,7 @@ apps/
     src/modules/clients/     Client workspaces, synced Tally ledgers, Tier-1 mapping rules
     src/modules/ingestion/   SHA-256 document vault, Math Gate, CSV/JSON/PDF parsers
     src/modules/accounting/  Double-entry voucher builders, audit flags, HITL approval queue
-    src/modules/reconcile/   GSTR-2B, bank reconciliation, Form 26Q, Excel exporters
+    src/modules/reconcile/   GSTR-2B, GSTR-3B, BRS, Form 26Q/24Q, Challan 281, Form 3CD, AIS/ITR, Excel/PDF exports
     src/modules/connectors/  Tally bridge protocol (ledger sync, pending pull, ack)
     src/core/evidence.py     Canonical digests, frozen strict models, the Amount type
   ai/           Isolated AI runtime — FastAPI, pgvector, LiteLLM-compatible providers
@@ -104,11 +104,13 @@ apps/
     src/modules/agents/      3-tier voucher classifier
   connectors/   Outbound bridge runtime + `connector` CLI
     src/tally/               TallyPrime XML protocol and transport
+  web/          Next.js App Router workbench UI + BFF proxy (`/api/core/*`, `/api/ai/*`)
+    src/modules/workbench/   All Clients board, Data Intake, Ledger Queue, GST/TDS/3CD, Setup, Ordline AI
 infra/
-  docker-compose.yml         Postgres 16 + pgvector, Redis, optional local Ollama
+  docker-compose.yml         Postgres 16 + pgvector, Redis, `ai`, `api`, `web`, optional Ollama
 docs/
   ARCHITECTURE.md            Architectural laws and module discipline
-pages/                       Static product page
+pages/                       Static Ordline landing page (`index.html`, `styles.css`, `app.js`)
 Makefile                     `make up`, `make test`, `make lint`
 ```
 
@@ -127,23 +129,36 @@ backdoor, and no batch import that skips validation.
 | --- | --- | --- |
 | `POST` | `/api/v1/clients` | Create a client workspace (PAN/GSTIN/TAN validated, GSTIN checksum) |
 | `GET` | `/api/v1/clients` | List workspaces |
+| `GET` | `/api/v1/clients/summary` | Multi-client board counts (documents, voucher states, ledgers, rules) |
+| `PATCH` | `/api/v1/clients/{client_id}` | Update client name, Tally company, or GSTIN/PAN/TAN |
 | `POST` | `/api/v1/clients/{client_id}/rules` | Add a Tier-1 mapping rule |
 | `GET` | `/api/v1/clients/{client_id}/rules` | List mapping rules |
+| `GET` | `/api/v1/clients/{client_id}/ledgers` | List synced Tally master ledgers |
 | `POST` | `/api/v1/ingestion/bank-csv` | Ingest a bank CSV, run the Math Gate, dedupe by SHA-256 |
 | `POST` | `/api/v1/ingestion/invoice-text` | Parse and verify a purchase invoice |
 | `POST` | `/api/v1/ingestion/gstr2b-json` | Ingest a GSTR-2B export |
+| `GET` | `/api/v1/ingestion/documents` | List ingested documents for a client |
 | `POST` | `/api/v1/ingestion/extract-pdf` | Extract masked text from a PDF (10 MB cap, password supported) |
 | `POST` | `/api/v1/accounting/vouchers/draft` | Create a balanced draft voucher from explicit lines |
 | `POST` | `/api/v1/accounting/vouchers/purchase-from-invoice` | Draft from a verified invoice, with MSME/ITC audit flags |
 | `POST` | `/api/v1/accounting/vouchers/draft-from-bank-row` | Draft from a bank row via the classifier ladder |
 | `GET` | `/api/v1/accounting/vouchers` | List vouchers, filter by status |
 | `POST` | `/api/v1/accounting/vouchers/approve` | Approve drafts → `queued_for_tally`, optionally learn a rule |
-| `POST` | `/api/v1/reconcile/gstr2b` | GSTR-2B vs purchase register |
-| `POST` | `/api/v1/reconcile/brs` | Bank vs books |
-| `POST` | `/api/v1/reconcile/gstr2b/workbook` | Same, as a review `.xlsx` |
-| `POST` | `/api/v1/reconcile/brs/workbook` | Same, as a review `.xlsx` |
-| `POST` | `/api/v1/reconcile/tds-26q` | Form 26Q liability preview with per-deductee shortfall |
-| `POST` | `/api/v1/connectors/tally/ledgers/sync` | Receive ledger masters from a local Tally bridge |
+| `PATCH` | `/api/v1/accounting/vouchers/{voucher_id}` | Update draft voucher narration or ledger lines |
+| `POST` | `/api/v1/accounting/vouchers/reject` | Mark draft vouchers as `rejected` |
+| `POST` | `/api/v1/reconcile/gstr2b` | GSTR-2B vs purchase register (`workbook` exports `.xlsx`) |
+| `POST` | `/api/v1/reconcile/gstr2b/from-client` | Stored-vault GSTR-2B recon (`from-client/workbook` exports `.xlsx`) |
+| `POST` | `/api/v1/reconcile/gstr-3b` | Compute GSTR-3B liability & ITC summary |
+| `POST` | `/api/v1/reconcile/brs` | Bank vs books reconciliation (`workbook` exports `.xlsx`) |
+| `POST` | `/api/v1/reconcile/tds-26q` | Form 26Q liability preview (Sec 206AA shortfall checks) |
+| `POST` | `/api/v1/reconcile/tds-24q` | Form 24Q salary TDS preview |
+| `POST` | `/api/v1/reconcile/challan-281` | Compute Challan ITNS 281 summary (Sec 288B rounding) |
+| `POST` | `/api/v1/reconcile/tax-audit` | Form 3CD flags (`40A(3)`, `43B(h)`, `CGST 17(5)`); `/from-client` runs over stored vouchers |
+| `POST` | `/api/v1/reconcile/parse-ais-json` | Parse IT-Portal AIS JSON |
+| `POST` | `/api/v1/reconcile/ais-form16` | Reconcile AIS vs Form 16 |
+| `POST` | `/api/v1/reconcile/itr-draft` | Generate ITR-1 / ITR-4 JSON draft |
+| `POST` | `/api/v1/reconcile/form16-pdf` | Generate Form 16 Part B PDF |
+| `POST` | `/api/v1/connectors/tally/ledgers/sync` | Receive ledger masters from Tally bridge or UI import |
 | `GET` | `/api/v1/connectors/tally/pending` | Pull `queued_for_tally` vouchers as one Tally XML envelope |
 | `POST` | `/api/v1/connectors/tally/ack` | Acknowledge per-GUID push results |
 | `GET` | `/health` | Liveness |
@@ -157,6 +172,7 @@ backdoor, and no batch import that skips validation.
 | `POST` | `/api/v1/rag/ingest/markdown` | Chunk and ingest a statutory document |
 | `POST` | `/api/v1/rag/feedback/mapping` | Write an approved mapping into client memory |
 | `POST` | `/api/v1/rag/search` | Hybrid search, scoped and pre-filtered by client |
+| `POST` | `/api/v1/rag/ask` | Ordline AI Q&A grounded in retrieved client memory & statutory chunks |
 | `GET` | `/health` | Liveness |
 
 Retrieval is scoped before it ranks, not after: `client_id` and `scope` are filters in
@@ -164,17 +180,13 @@ the SQL, so one client's history cannot surface in another client's results.
 
 ## Quickstart
 
-Requirements: Docker, Python 3.12, and — for the Tally bridge — TallyPrime with its XML
-server enabled on port 9000.
+Requirements: Docker, Python 3.12, Node.js 20+ (for local workbench development), and — for the Tally bridge — TallyPrime with its XML server enabled on port 9000.
 
 ```bash
-git clone https://github.com/iSamarthDubey/vrittihq.git
-cd vrittihq
-
 make up                       # Postgres 16 + pgvector on 5432, Redis on 6379
 ```
 
-Then run the two services in separate shells:
+Run the backend, AI, and web workbench locally:
 
 ```bash
 cd apps/api
@@ -192,6 +204,12 @@ python -m venv .venv
 pip install -e ".[dev]"
 alembic upgrade head
 uvicorn src.main:app --port 8001 --reload
+```
+
+```bash
+cd apps/web
+npm install
+npm run dev                   # Ordline Workbench on http://127.0.0.1:3000
 ```
 
 Both services read a local `.env`. With no keys set, the AI service still runs: the
@@ -222,7 +240,7 @@ curl -s localhost:8000/api/v1/ingestion/bank-csv -H 'content-type: application/j
   "client_id": 1,
   "filename": "hdfc-oct.csv",
   "opening_balance": "125000.00",
-  "csv_text": "date,narration,reference,debit,credit,balance\n01/10/2025,NEFT DR SUPPLIER PVT LTD,REF1,45000.00,0.00,80000.00\n"
+  "csv_text": "tx_date,narration,reference,debit,credit,balance\n2025-10-01,NEFT DR SUPPLIER PVT LTD,REF1,45000.00,0.00,80000.00\n"
 }'
 
 # 3. Draft a voucher from one verified row (add "fallback_ledger" if you want a custom suspense account)
@@ -332,10 +350,10 @@ line-length 100, and strict typing via pyright.
 
 Two supported shapes, same code:
 
-- **Self-hosted / on-device.** One machine runs Postgres, Redis, `api`, and `ai`. With
+- **Self-hosted / on-device.** One machine runs Postgres, Redis, `api`, `ai`, and `web`. With
   the `local-ai` profile, embeddings and completions run through Ollama, so no client
   data leaves the premises. The Tally bridge talks to `localhost:9000`.
-- **Cloud.** `api`, `ai`, and Postgres run in your account; each client's office runs
+- **Cloud.** `api`, `ai`, `web`, and Postgres run in your account; each client's office runs
   only the outbound connector. Nothing inbound is required into a client network.
 
 ## Data handling

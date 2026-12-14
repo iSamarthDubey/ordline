@@ -1,0 +1,220 @@
+/* Generated from tokens.css; do not edit. */
+@layer components {
+.gap_0 { gap: var(--space-0); }
+.padding_0 { padding: var(--space-0); }
+.paddingInline_0 { padding-inline: var(--space-0); }
+.paddingBlock_0 { padding-block: var(--space-0); }
+.gap_1 { gap: var(--space-1); }
+.padding_1 { padding: var(--space-1); }
+.paddingInline_1 { padding-inline: var(--space-1); }
+.paddingBlock_1 { padding-block: var(--space-1); }
+.gap_2 { gap: var(--space-2); }
+.padding_2 { padding: var(--space-2); }
+.paddingInline_2 { padding-inline: var(--space-2); }
+.paddingBlock_2 { padding-block: var(--space-2); }
+.gap_3 { gap: var(--space-3); }
+.padding_3 { padding: var(--space-3); }
+.paddingInline_3 { padding-inline: var(--space-3); }
+.paddingBlock_3 { padding-block: var(--space-3); }
+.gap_4 { gap: var(--space-4); }
+.padding_4 { padding: var(--space-4); }
+.paddingInline_4 { padding-inline: var(--space-4); }
+.paddingBlock_4 { padding-block: var(--space-4); }
+.gap_5 { gap: var(--space-5); }
+.padding_5 { padding: var(--space-5); }
+.paddingInline_5 { padding-inline: var(--space-5); }
+.paddingBlock_5 { padding-block: var(--space-5); }
+.gap_6 { gap: var(--space-6); }
+.padding_6 { padding: var(--space-6); }
+.paddingInline_6 { padding-inline: var(--space-6); }
+.paddingBlock_6 { padding-block: var(--space-6); }
+.gap_8 { gap: var(--space-8); }
+.padding_8 { padding: var(--space-8); }
+.paddingInline_8 { padding-inline: var(--space-8); }
+.paddingBlock_8 { padding-block: var(--space-8); }
+.gap_10 { gap: var(--space-10); }
+.padding_10 { padding: var(--space-10); }
+.paddingInline_10 { padding-inline: var(--space-10); }
+.paddingBlock_10 { padding-block: var(--space-10); }
+.gap_12 { gap: var(--space-12); }
+.padding_12 { padding: var(--space-12); }
+.paddingInline_12 { padding-inline: var(--space-12); }
+.paddingBlock_12 { padding-block: var(--space-12); }
+.columns_1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.columns_2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.columns_3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.columns_4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.columns_5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.columns_6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.columns_7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.columns_8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.columns_9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.columns_10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.columns_11 { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+.columns_12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+
+@media (min-width: 40rem) {
+  .sm_gap_0 { gap: var(--space-0); }
+  .sm_padding_0 { padding: var(--space-0); }
+  .sm_paddingInline_0 { padding-inline: var(--space-0); }
+  .sm_paddingBlock_0 { padding-block: var(--space-0); }
+  .sm_gap_1 { gap: var(--space-1); }
+  .sm_padding_1 { padding: var(--space-1); }
+  .sm_paddingInline_1 { padding-inline: var(--space-1); }
+  .sm_paddingBlock_1 { padding-block: var(--space-1); }
+  .sm_gap_2 { gap: var(--space-2); }
+  .sm_padding_2 { padding: var(--space-2); }
+  .sm_paddingInline_2 { padding-inline: var(--space-2); }
+  .sm_paddingBlock_2 { padding-block: var(--space-2); }
+  .sm_gap_3 { gap: var(--space-3); }
+  .sm_padding_3 { padding: var(--space-3); }
+  .sm_paddingInline_3 { padding-inline: var(--space-3); }
+  .sm_paddingBlock_3 { padding-block: var(--space-3); }
+  .sm_gap_4 { gap: var(--space-4); }
+  .sm_padding_4 { padding: var(--space-4); }
+  .sm_paddingInline_4 { padding-inline: var(--space-4); }
+  .sm_paddingBlock_4 { padding-block: var(--space-4); }
+  .sm_gap_5 { gap: var(--space-5); }
+  .sm_padding_5 { padding: var(--space-5); }
+  .sm_paddingInline_5 { padding-inline: var(--space-5); }
+  .sm_paddingBlock_5 { padding-block: var(--space-5); }
+  .sm_gap_6 { gap: var(--space-6); }
+  .sm_padding_6 { padding: var(--space-6); }
+  .sm_paddingInline_6 { padding-inline: var(--space-6); }
+  .sm_paddingBlock_6 { padding-block: var(--space-6); }
+  .sm_gap_8 { gap: var(--space-8); }
+  .sm_padding_8 { padding: var(--space-8); }
+  .sm_paddingInline_8 { padding-inline: var(--space-8); }
+  .sm_paddingBlock_8 { padding-block: var(--space-8); }
+  .sm_gap_10 { gap: var(--space-10); }
+  .sm_padding_10 { padding: var(--space-10); }
+  .sm_paddingInline_10 { padding-inline: var(--space-10); }
+  .sm_paddingBlock_10 { padding-block: var(--space-10); }
+  .sm_gap_12 { gap: var(--space-12); }
+  .sm_padding_12 { padding: var(--space-12); }
+  .sm_paddingInline_12 { padding-inline: var(--space-12); }
+  .sm_paddingBlock_12 { padding-block: var(--space-12); }
+  .sm_columns_1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .sm_columns_2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sm_columns_3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sm_columns_4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sm_columns_5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .sm_columns_6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .sm_columns_7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .sm_columns_8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .sm_columns_9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .sm_columns_10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .sm_columns_11 { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+  .sm_columns_12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
+
+@media (min-width: 64rem) {
+  .lg_gap_0 { gap: var(--space-0); }
+  .lg_padding_0 { padding: var(--space-0); }
+  .lg_paddingInline_0 { padding-inline: var(--space-0); }
+  .lg_paddingBlock_0 { padding-block: var(--space-0); }
+  .lg_gap_1 { gap: var(--space-1); }
+  .lg_padding_1 { padding: var(--space-1); }
+  .lg_paddingInline_1 { padding-inline: var(--space-1); }
+  .lg_paddingBlock_1 { padding-block: var(--space-1); }
+  .lg_gap_2 { gap: var(--space-2); }
+  .lg_padding_2 { padding: var(--space-2); }
+  .lg_paddingInline_2 { padding-inline: var(--space-2); }
+  .lg_paddingBlock_2 { padding-block: var(--space-2); }
+  .lg_gap_3 { gap: var(--space-3); }
+  .lg_padding_3 { padding: var(--space-3); }
+  .lg_paddingInline_3 { padding-inline: var(--space-3); }
+  .lg_paddingBlock_3 { padding-block: var(--space-3); }
+  .lg_gap_4 { gap: var(--space-4); }
+  .lg_padding_4 { padding: var(--space-4); }
+  .lg_paddingInline_4 { padding-inline: var(--space-4); }
+  .lg_paddingBlock_4 { padding-block: var(--space-4); }
+  .lg_gap_5 { gap: var(--space-5); }
+  .lg_padding_5 { padding: var(--space-5); }
+  .lg_paddingInline_5 { padding-inline: var(--space-5); }
+  .lg_paddingBlock_5 { padding-block: var(--space-5); }
+  .lg_gap_6 { gap: var(--space-6); }
+  .lg_padding_6 { padding: var(--space-6); }
+  .lg_paddingInline_6 { padding-inline: var(--space-6); }
+  .lg_paddingBlock_6 { padding-block: var(--space-6); }
+  .lg_gap_8 { gap: var(--space-8); }
+  .lg_padding_8 { padding: var(--space-8); }
+  .lg_paddingInline_8 { padding-inline: var(--space-8); }
+  .lg_paddingBlock_8 { padding-block: var(--space-8); }
+  .lg_gap_10 { gap: var(--space-10); }
+  .lg_padding_10 { padding: var(--space-10); }
+  .lg_paddingInline_10 { padding-inline: var(--space-10); }
+  .lg_paddingBlock_10 { padding-block: var(--space-10); }
+  .lg_gap_12 { gap: var(--space-12); }
+  .lg_padding_12 { padding: var(--space-12); }
+  .lg_paddingInline_12 { padding-inline: var(--space-12); }
+  .lg_paddingBlock_12 { padding-block: var(--space-12); }
+  .lg_columns_1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .lg_columns_2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lg_columns_3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lg_columns_4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lg_columns_5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .lg_columns_6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .lg_columns_7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .lg_columns_8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .lg_columns_9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .lg_columns_10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .lg_columns_11 { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+  .lg_columns_12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
+
+@media (min-width: 80rem) {
+  .xl_gap_0 { gap: var(--space-0); }
+  .xl_padding_0 { padding: var(--space-0); }
+  .xl_paddingInline_0 { padding-inline: var(--space-0); }
+  .xl_paddingBlock_0 { padding-block: var(--space-0); }
+  .xl_gap_1 { gap: var(--space-1); }
+  .xl_padding_1 { padding: var(--space-1); }
+  .xl_paddingInline_1 { padding-inline: var(--space-1); }
+  .xl_paddingBlock_1 { padding-block: var(--space-1); }
+  .xl_gap_2 { gap: var(--space-2); }
+  .xl_padding_2 { padding: var(--space-2); }
+  .xl_paddingInline_2 { padding-inline: var(--space-2); }
+  .xl_paddingBlock_2 { padding-block: var(--space-2); }
+  .xl_gap_3 { gap: var(--space-3); }
+  .xl_padding_3 { padding: var(--space-3); }
+  .xl_paddingInline_3 { padding-inline: var(--space-3); }
+  .xl_paddingBlock_3 { padding-block: var(--space-3); }
+  .xl_gap_4 { gap: var(--space-4); }
+  .xl_padding_4 { padding: var(--space-4); }
+  .xl_paddingInline_4 { padding-inline: var(--space-4); }
+  .xl_paddingBlock_4 { padding-block: var(--space-4); }
+  .xl_gap_5 { gap: var(--space-5); }
+  .xl_padding_5 { padding: var(--space-5); }
+  .xl_paddingInline_5 { padding-inline: var(--space-5); }
+  .xl_paddingBlock_5 { padding-block: var(--space-5); }
+  .xl_gap_6 { gap: var(--space-6); }
+  .xl_padding_6 { padding: var(--space-6); }
+  .xl_paddingInline_6 { padding-inline: var(--space-6); }
+  .xl_paddingBlock_6 { padding-block: var(--space-6); }
+  .xl_gap_8 { gap: var(--space-8); }
+  .xl_padding_8 { padding: var(--space-8); }
+  .xl_paddingInline_8 { padding-inline: var(--space-8); }
+  .xl_paddingBlock_8 { padding-block: var(--space-8); }
+  .xl_gap_10 { gap: var(--space-10); }
+  .xl_padding_10 { padding: var(--space-10); }
+  .xl_paddingInline_10 { padding-inline: var(--space-10); }
+  .xl_paddingBlock_10 { padding-block: var(--space-10); }
+  .xl_gap_12 { gap: var(--space-12); }
+  .xl_padding_12 { padding: var(--space-12); }
+  .xl_paddingInline_12 { padding-inline: var(--space-12); }
+  .xl_paddingBlock_12 { padding-block: var(--space-12); }
+  .xl_columns_1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  .xl_columns_2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xl_columns_3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .xl_columns_4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .xl_columns_5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .xl_columns_6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .xl_columns_7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .xl_columns_8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .xl_columns_9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .xl_columns_10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .xl_columns_11 { grid-template-columns: repeat(11, minmax(0, 1fr)); }
+  .xl_columns_12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
+}

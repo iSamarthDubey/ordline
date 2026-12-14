@@ -1,0 +1,209 @@
+{
+  "source": "https://github.com/google/fonts",
+  "assets": [
+    {
+      "family": "Figtree",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/figtree/OFL.txt",
+      "sha256": "140d37233e7f3ce7313798befa9600893bcceaf41a55fa0fa5ad52f7f657a268"
+    },
+    {
+      "family": "Figtree",
+      "filename": "Figtree[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/figtree/Figtree%5Bwght%5D.ttf",
+      "sha256": "26ad3db9b31ff7dde67a91ff515d022d2f495cd506590699cf264f0bfe6fb714",
+      "weight": "300.0 900.0"
+    },
+    {
+      "family": "Outfit",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/OFL.txt",
+      "sha256": "c676351bf8576b9aba743cd5eaa8c0e7ee0d51f805d720447b4df4ddb6a2e416"
+    },
+    {
+      "family": "Outfit",
+      "filename": "Outfit[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf",
+      "sha256": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade",
+      "weight": "100.0 900.0"
+    },
+    {
+      "family": "Albert Sans",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/albertsans/OFL.txt",
+      "sha256": "5c856c086e8743b84932aae46ced424729a703932b601e9eb8aaeac15a617ec6"
+    },
+    {
+      "family": "Albert Sans",
+      "filename": "AlbertSans[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/albertsans/AlbertSans%5Bwght%5D.ttf",
+      "sha256": "8fe5d4cf5822d7096d4d17ad781c90f97c745ac13a22be619db74966fba45fda",
+      "weight": "100.0 900.0"
+    },
+    {
+      "family": "Fraunces",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/OFL.txt",
+      "sha256": "bdf4c22802eaf804f998195871c6b8938aac2ac14b2d78a8bd66a6f1eced833b"
+    },
+    {
+      "family": "Fraunces",
+      "filename": "Fraunces[SOFT,WONK,opsz,wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf",
+      "sha256": "177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb",
+      "weight": "100.0 900.0"
+    },
+    {
+      "family": "Fustat",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/fustat/OFL.txt",
+      "sha256": "197945947b2b8a0b9fc5622d9136d5f83c423f7f2e900c10bfb8b8cde8a45c47"
+    },
+    {
+      "family": "Fustat",
+      "filename": "Fustat[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/fustat/Fustat%5Bwght%5D.ttf",
+      "sha256": "ba09d90e6180e79334aadd42ea1ed0e97a405fadcd34412c1d02a6b8f679d402",
+      "weight": "200.0 800.0"
+    },
+    {
+      "family": "Montserrat",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt",
+      "sha256": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e"
+    },
+    {
+      "family": "Montserrat",
+      "filename": "Montserrat[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+      "sha256": "0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7",
+      "weight": "100.0 900.0"
+    },
+    {
+      "family": "Poppins",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt",
+      "sha256": "6be04893d770899a015649c7aa3b582f871b272f8747a92b78b17c3e5c8b2573"
+    },
+    {
+      "family": "Poppins",
+      "filename": "Poppins-Bold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Bold.ttf",
+      "sha256": "983676516167748b74de6f4771fb384c664fd913acb8b471122ecacf5da5ea6c",
+      "weight": "700"
+    },
+    {
+      "family": "Poppins",
+      "filename": "Poppins-Medium.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Medium.ttf",
+      "sha256": "90373e7d838d32468438fc3e152dca0bdb12edcab99ea639f158790b1ba1fd05",
+      "weight": "500"
+    },
+    {
+      "family": "Poppins",
+      "filename": "Poppins-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-Regular.ttf",
+      "sha256": "7e65201e9b79159e2300267cc885e16c8dcef2424cdfa09a29bfb0980a94a7ba",
+      "weight": "400"
+    },
+    {
+      "family": "Poppins",
+      "filename": "Poppins-SemiBold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-SemiBold.ttf",
+      "sha256": "d3bf1bdaf0550e83da9ac0b1d1d9fe6db086835a83aa28578e609a394b9a0286",
+      "weight": "600"
+    },
+    {
+      "family": "JetBrains Mono",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/OFL.txt",
+      "sha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d"
+    },
+    {
+      "family": "JetBrains Mono",
+      "filename": "JetBrainsMono[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf",
+      "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda",
+      "weight": "100.0 800.0"
+    },
+    {
+      "family": "Sarina",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sarina/OFL.txt",
+      "sha256": "2cc926050c4c6ccd9a0288b7792e2fcf93e5629ee6269e35986f092275e5a1b9"
+    },
+    {
+      "family": "Sarina",
+      "filename": "Sarina-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/sarina/Sarina-Regular.ttf",
+      "sha256": "89c6e14d7638e48463cc6c61b2e463e3dcc5780a26197bcf7f4412d70048a4a6",
+      "weight": "400"
+    },
+    {
+      "family": "Manufacturing Consent",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/manufacturingconsent/OFL.txt",
+      "sha256": "31393d59b62390cf4660fdeaff749e375d21e0135fd7ddfe55307de7d5d59ac1"
+    },
+    {
+      "family": "Manufacturing Consent",
+      "filename": "ManufacturingConsent-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/manufacturingconsent/ManufacturingConsent-Regular.ttf",
+      "sha256": "5a965329cc99d7b8b22ddbdbf98ee3dfef111c68b5e7aba80128dbefb5427db3",
+      "weight": "400"
+    },
+    {
+      "family": "DM Sans",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/dmsans/OFL.txt",
+      "sha256": "9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1"
+    },
+    {
+      "family": "DM Sans",
+      "filename": "DMSans[opsz,wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/dmsans/DMSans%5Bopsz%2Cwght%5D.ttf",
+      "sha256": "8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d",
+      "weight": "100.0 1000.0"
+    },
+    {
+      "family": "Playwrite US Trad",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/playwriteustrad/OFL.txt",
+      "sha256": "0370f5946020846b0ca65e44950d11411ea3bd3c4c0d755916470f9f96cd8cb8"
+    },
+    {
+      "family": "Playwrite US Trad",
+      "filename": "PlaywriteUSTrad[wght].ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/playwriteustrad/PlaywriteUSTrad%5Bwght%5D.ttf",
+      "sha256": "6f2b0ba3c262a4d23bc06ea78ff5eccd45ebf324635d81bac25165eb2a2f1960",
+      "weight": "100.0 400.0"
+    },
+    {
+      "family": "Crimson Text",
+      "filename": "OFL.txt",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/crimsontext/OFL.txt",
+      "sha256": "50fd67cddc097377a5c871e8452b778bc5aedfa3480a705cb27c5e3a078218df"
+    },
+    {
+      "family": "Crimson Text",
+      "filename": "CrimsonText-Bold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/crimsontext/CrimsonText-Bold.ttf",
+      "sha256": "a3a0765fc5e8d0b49b540a23aefe0184887dd79f06a0bdf4db7035cea6befa93",
+      "weight": "700"
+    },
+    {
+      "family": "Crimson Text",
+      "filename": "CrimsonText-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/crimsontext/CrimsonText-Regular.ttf",
+      "sha256": "48e6c5d5ad1d01599d374ecb817e15890d1feb3b8a3a88e527d44c90389e1f06",
+      "weight": "400"
+    },
+    {
+      "family": "Crimson Text",
+      "filename": "CrimsonText-SemiBold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/crimsontext/CrimsonText-SemiBold.ttf",
+      "sha256": "802e84000740fec2a9fbe0ae09b6b6811bd86a78a0173b15d44450a1530e9410",
+      "weight": "600"
+    }
+  ]
+}

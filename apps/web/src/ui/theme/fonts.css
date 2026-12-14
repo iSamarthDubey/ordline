@@ -1,0 +1,19 @@
+/* Official Google Fonts assets. Sources, hashes and OFL licenses: public/fonts/astryx/. */
+@font-face { font-family: "Figtree"; src: url("/fonts/astryx/figtree/Figtree%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 300.0 900.0; font-display: swap; }
+@font-face { font-family: "Outfit"; src: url("/fonts/astryx/outfit/Outfit%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 900.0; font-display: swap; }
+@font-face { font-family: "Albert Sans"; src: url("/fonts/astryx/albertsans/AlbertSans%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 900.0; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("/fonts/astryx/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 900.0; font-display: swap; }
+@font-face { font-family: "Fustat"; src: url("/fonts/astryx/fustat/Fustat%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 200.0 800.0; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url("/fonts/astryx/montserrat/Montserrat%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 900.0; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/astryx/poppins/Poppins-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/astryx/poppins/Poppins-Medium.ttf") format("truetype"); font-style: normal; font-weight: 500; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/astryx/poppins/Poppins-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/astryx/poppins/Poppins-SemiBold.ttf") format("truetype"); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/astryx/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 800.0; font-display: swap; }
+@font-face { font-family: "Sarina"; src: url("/fonts/astryx/sarina/Sarina-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Manufacturing Consent"; src: url("/fonts/astryx/manufacturingconsent/ManufacturingConsent-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("/fonts/astryx/dmsans/DMSans%5Bopsz%2Cwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 1000.0; font-display: swap; }
+@font-face { font-family: "Playwrite US Trad"; src: url("/fonts/astryx/playwriteustrad/PlaywriteUSTrad%5Bwght%5D.ttf") format("truetype"); font-style: normal; font-weight: 100.0 400.0; font-display: swap; }
+@font-face { font-family: "Crimson Text"; src: url("/fonts/astryx/crimsontext/CrimsonText-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Crimson Text"; src: url("/fonts/astryx/crimsontext/CrimsonText-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Crimson Text"; src: url("/fonts/astryx/crimsontext/CrimsonText-SemiBold.ttf") format("truetype"); font-style: normal; font-weight: 600; font-display: swap; }

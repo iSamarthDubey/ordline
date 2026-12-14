@@ -1,0 +1,25 @@
+@layer components {
+.box, .stack, .grid, .container { min-inline-size: 0; }
+.stack { display: flex; }
+.grid { display: grid; }
+.container { inline-size: 100%; margin-inline: auto; }
+.row { flex-direction: row; }
+.column { flex-direction: column; }
+.wrap { flex-wrap: wrap; }
+.align_start { align-items: flex-start; }
+.align_center { align-items: center; }
+.align_end { align-items: flex-end; }
+.align_stretch { align-items: stretch; }
+.align_baseline { align-items: baseline; }
+.justify_start { justify-content: flex-start; }
+.justify_center { justify-content: center; }
+.justify_end { justify-content: flex-end; }
+.justify_between { justify-content: space-between; }
+.justify_around { justify-content: space-around; }
+.justify_evenly { justify-content: space-evenly; }
+.readable { max-inline-size: var(--container-readable); }
+.content { max-inline-size: var(--container-content); }
+.wide { max-inline-size: var(--container-wide); }
+.fluid { max-inline-size: none; }
+
+}
