@@ -5,13 +5,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.db import get_db
+from src.modules.accounting.models import DraftVoucher
 from src.modules.clients.models import ClientTallyLedger, ClientWorkspace, MappingRule
 from src.modules.ingestion.engine import validate_gstin_checksum
+from src.modules.ingestion.models import DocumentRecord
 
 router = APIRouter(prefix="/clients", tags=["Clients"])
 
@@ -39,6 +41,32 @@ class ClientResponse(BaseModel):
     pan: str | None
     gstin: str | None
     tan: str | None
+
+
+class UpdateClientRequest(_StrictDTO):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    tally_company_name: str | None = Field(default=None, min_length=1, max_length=200)
+    pan: str | None = Field(default=None, pattern=r"^[A-Z]{5}[0-9]{4}[A-Z]$")
+    gstin: str | None = Field(
+        default=None, pattern=r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
+    )
+    tan: str | None = Field(default=None, pattern=r"^[A-Z]{4}[0-9]{5}[A-Z]$")
+
+
+class ClientSummaryResponse(BaseModel):
+    id: int
+    name: str
+    tally_company_name: str
+    pan: str | None
+    gstin: str | None
+    tan: str | None
+    document_count: int
+    draft_count: int
+    queued_count: int
+    synced_count: int
+    failed_count: int
+    ledger_count: int
+    rule_count: int
 
 
 class MappingRuleDTO(_StrictDTO):
@@ -116,6 +144,88 @@ class ClientService:
         rows = await self.db.scalars(select(ClientWorkspace).order_by(ClientWorkspace.id))
         return list(rows.all())
 
+    async def update_client(self, client_id: int, body: UpdateClientRequest) -> ClientWorkspace:
+        client = await self.require_client(client_id)
+        if body.gstin and not validate_gstin_checksum(body.gstin):
+            raise HTTPException(status_code=422, detail="Invalid client GSTIN checksum.")
+        if body.name is not None:
+            client.name = body.name
+        if body.tally_company_name is not None:
+            client.tally_company_name = body.tally_company_name
+        if "pan" in body.model_fields_set:
+            client.pan = body.pan
+        if "gstin" in body.model_fields_set:
+            client.gstin = body.gstin
+        if "tan" in body.model_fields_set:
+            client.tan = body.tan
+        await self.db.commit()
+        await self.db.refresh(client)
+        return client
+
+    async def list_client_summaries(self) -> list[ClientSummaryResponse]:
+        clients = await self.list_clients()
+        if not clients:
+            return []
+
+        doc_counts = dict(
+            (
+                await self.db.execute(
+                    select(DocumentRecord.client_id, func.count(DocumentRecord.id)).group_by(
+                        DocumentRecord.client_id
+                    )
+                )
+            ).all()
+        )
+        ledger_counts = dict(
+            (
+                await self.db.execute(
+                    select(ClientTallyLedger.client_id, func.count(ClientTallyLedger.id)).group_by(
+                        ClientTallyLedger.client_id
+                    )
+                )
+            ).all()
+        )
+        rule_counts = dict(
+            (
+                await self.db.execute(
+                    select(MappingRule.client_id, func.count(MappingRule.id)).group_by(
+                        MappingRule.client_id
+                    )
+                )
+            ).all()
+        )
+        voucher_rows = (
+            await self.db.execute(
+                select(
+                    DraftVoucher.client_id,
+                    func.sum(case((DraftVoucher.status == "draft", 1), else_=0)),
+                    func.sum(case((DraftVoucher.status == "queued_for_tally", 1), else_=0)),
+                    func.sum(case((DraftVoucher.status == "synced_to_tally", 1), else_=0)),
+                    func.sum(case((DraftVoucher.status == "sync_failed", 1), else_=0)),
+                ).group_by(DraftVoucher.client_id)
+            )
+        ).all()
+        voucher_map = {cid: (d or 0, q or 0, s or 0, f or 0) for cid, d, q, s, f in voucher_rows}
+
+        return [
+            ClientSummaryResponse(
+                id=c.id,
+                name=c.name,
+                tally_company_name=c.tally_company_name,
+                pan=c.pan,
+                gstin=c.gstin,
+                tan=c.tan,
+                document_count=int(doc_counts.get(c.id, 0)),
+                draft_count=int(voucher_map.get(c.id, (0, 0, 0, 0))[0]),
+                queued_count=int(voucher_map.get(c.id, (0, 0, 0, 0))[1]),
+                synced_count=int(voucher_map.get(c.id, (0, 0, 0, 0))[2]),
+                failed_count=int(voucher_map.get(c.id, (0, 0, 0, 0))[3]),
+                ledger_count=int(ledger_counts.get(c.id, 0)),
+                rule_count=int(rule_counts.get(c.id, 0)),
+            )
+            for c in clients
+        ]
+
     async def list_ledgers(self, client_id: int) -> list[ClientTallyLedger]:
         await self.require_client(client_id)
         rows = await self.db.scalars(
@@ -175,6 +285,22 @@ async def create_client(
 @router.get("", response_model=list[ClientResponse])
 async def list_clients(db: Annotated[AsyncSession, Depends(get_db)]) -> list[ClientWorkspace]:
     return await ClientService(db).list_clients()
+
+
+@router.get("/summary", response_model=list[ClientSummaryResponse])
+async def list_client_summaries(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[ClientSummaryResponse]:
+    return await ClientService(db).list_client_summaries()
+
+
+@router.patch("/{client_id}", response_model=ClientResponse)
+async def update_client(
+    client_id: int,
+    body: UpdateClientRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ClientWorkspace:
+    return await ClientService(db).update_client(client_id, body)
 
 
 @router.post("/{client_id}/rules", response_model=MappingRuleResponse, status_code=201)
