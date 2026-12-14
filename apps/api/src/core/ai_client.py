@@ -1,0 +1,103 @@
+"""Async HTTP client bridging `apps/api` to `apps/ai` classification & RAG feedback."""
+
+import logging
+from decimal import Decimal
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel
+
+from src.core.config import get_settings
+from src.modules.ingestion.parsers import mask_sensitive_identifiers
+
+logger = logging.getLogger(__name__)
+
+
+class AiClassificationResult(BaseModel):
+    tally_ledger: str
+    voucher_type: Literal["Payment", "Receipt"]
+    gst_treatment: str
+    tds_section: str
+    confidence: float
+    source_tier: Literal["exact_rule", "hybrid_rag", "llm_fallback", "human_fallback"]
+    needs_human_review: bool
+    reason: str
+
+
+class AiServiceClient:
+    """Resilient client for `/api/v1/agents/*` and `/api/v1/rag/*` on `apps/ai`."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        timeout: float = 15.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self._transport = transport
+
+    async def classify_bank_row(
+        self,
+        *,
+        client_id: int,
+        narration: str,
+        amount: Decimal,
+        is_debit: bool,
+        available_ledgers: list[str],
+        fallback_ledger: str,
+    ) -> AiClassificationResult | None:
+        payload = {
+            "client_id": client_id,
+            "narration": mask_sensitive_identifiers(narration),
+            "amount": f"{amount:.2f}",
+            "is_debit": is_debit,
+            "available_ledgers": available_ledgers,
+            "tier1_rules": [],
+            "fallback_ledger": fallback_ledger,
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.base_url, timeout=self.timeout, transport=self._transport
+            ) as client:
+                resp = await client.post("/api/v1/agents/classify-bank-row", json=payload)
+                resp.raise_for_status()
+                return AiClassificationResult.model_validate(resp.json())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("AI classification fallback (%s): %s", type(exc).__name__, exc)
+            return None
+
+    async def record_mapping_feedback(
+        self,
+        *,
+        client_id: int,
+        vendor_name: str,
+        narration_pattern: str,
+        tally_ledger: str,
+        gst_treatment: str = "None",
+        tds_section: str = "None",
+    ) -> bool:
+        payload = {
+            "client_id": client_id,
+            "vendor_name": vendor_name[:200],
+            "narration_pattern": mask_sensitive_identifiers(narration_pattern)[:400],
+            "tally_ledger": tally_ledger[:200],
+            "gst_treatment": gst_treatment[:120],
+            "tds_section": tds_section[:40],
+        }
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.base_url, timeout=self.timeout, transport=self._transport
+            ) as client:
+                resp = await client.post("/api/v1/rag/feedback/mapping", json=payload)
+                resp.raise_for_status()
+                return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("AI feedback sync skipped (%s): %s", type(exc).__name__, exc)
+            return False
+
+
+def get_ai_client() -> AiServiceClient:
+    """FastAPI dependency providing the configured `AiServiceClient`."""
+    return AiServiceClient(base_url=get_settings().AI_SERVICE_URL)
