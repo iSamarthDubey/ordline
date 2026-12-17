@@ -1,11 +1,27 @@
-# Contributor conduct
+# Contributor Covenant Code of Conduct
 
-Ordline adopts [Contributor Covenant 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/) for project spaces and for people representing the project.
+## Our Pledge
 
-## Reporting
+We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
 
-Contact the Ordline maintainer privately through a contact method listed on the [maintainer's GitHub profile](https://github.com/iSamarthDubey). If no private channel is listed, ask the maintainer for one before sharing details. GitHub's [abuse reporting tools](https://docs.github.com/en/support/contacting-github-support/reporting-abuse-or-spam) are also available for conduct on GitHub.
+## Our Standards
+
+Examples of behavior that contributes to a positive environment include:
+- Demonstrating empathy and kindness toward other people
+- Being respectful of differing opinions, viewpoints, and experiences
+- Giving and gracefully accepting constructive feedback
+- Focusing on what is best for the overall community
+
+Examples of unacceptable behavior include:
+- The use of sexualized language or imagery, and sexual attention or advances of any kind
+- Trolling, insulting or derogatory comments, and personal or political attacks
+- Public or private harassment
+- Publishing others' private information without explicit permission
 
 ## Enforcement
 
-The maintainer handles conduct reports privately and applies the Covenant's enforcement guidance.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers. All complaints will be reviewed and investigated promptly and fairly.
+
+## Attribution
+
+This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1.
