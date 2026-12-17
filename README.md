@@ -44,24 +44,19 @@ docker compose -f infra/docker-compose.yml up -d --build
 - Core API docs: `http://127.0.0.1:8000/docs`
 - AI Service docs: `http://127.0.0.1:8001/docs`
 
-For local models with Ollama:
+To start the optional Ollama service, run the following. Configure the AI endpoints separately using the environment settings in Compose.
 
 ```bash
 docker compose -f infra/docker-compose.yml --profile local-ai up -d --build
 ```
 
-## Development
+## Contributing
 
-Requires Python 3.12 and Node.js 20+ for running local checks outside Docker.
+The [contributor guide](CONTRIBUTING.md) covers local setup, verification, and pull requests. Coding agents start with [AGENTS.md](AGENTS.md). For vulnerabilities, see [Security reporting](SECURITY.md).
 
-```bash
-make test          # pytest across api, ai, and connectors
-make lint          # ruff across api, ai, and connectors
+## Deployment direction
 
-cd apps/web
-npm run typecheck
-npm run lint
-```
+The current Compose stack is for local development and evaluation. The planned self-hosted product targets one operator on one device. Cloud Managed SaaS will support teams and requires authenticated tenant access, named reviewers, and operational controls before accepting real client data. Both use the same core accounting and review workflows.
 
 ## License
 
