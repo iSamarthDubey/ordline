@@ -2,10 +2,11 @@
 
 import logging
 from collections.abc import Sequence
+from pathlib import Path
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +20,7 @@ from src.modules.rag.engine import (
     reciprocal_rank_fusion,
 )
 from src.modules.rag.models import RagKnowledgeChunk
+from src.modules.rag.packs import load_knowledge_pack
 from src.modules.rag.protocols import (
     EmbeddingProvider,
     RagCandidate,
@@ -40,6 +42,18 @@ class RagIngestSummary(BaseModel):
     submitted: int = Field(ge=0)
     unique_processed: int = Field(ge=0)
     scope_keys: tuple[str, ...]
+
+
+class PackSyncSummary(BaseModel):
+    """Summary returned after idempotent Knowledge Pack sync + soft-deprecation."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pack_id: str
+    version: str
+    skill_files: int = Field(ge=1)
+    upserted: int = Field(ge=0)
+    deactivated: int = Field(ge=0)
 
 
 class HybridRagService:
@@ -138,6 +152,32 @@ class HybridRagService:
             notes=notes,
         )
         return await self.ingest([card])
+
+    async def sync_knowledge_pack(self, pack_dir: Path) -> PackSyncSummary:
+        """Upsert all chunks of a Knowledge Pack and soft-deprecate removed ones."""
+        loaded = load_knowledge_pack(pack_dir)
+        summary = await self.ingest(loaded.chunks)
+        deactivate_stmt = (
+            update(RagKnowledgeChunk)
+            .where(
+                RagKnowledgeChunk.scope == "statutory_law",
+                RagKnowledgeChunk.client_id.is_(None),
+                RagKnowledgeChunk.is_active.is_(True),
+                RagKnowledgeChunk.metadata_json["pack_id"].astext == loaded.manifest.pack_id,
+                RagKnowledgeChunk.content_sha256.notin_(loaded.active_digests),
+            )
+            .values(is_active=False)
+        )
+        result = await self.db.execute(deactivate_stmt)
+        await self.db.commit()
+        deactivated = int(getattr(result, "rowcount", 0) or 0)
+        return PackSyncSummary(
+            pack_id=loaded.manifest.pack_id,
+            version=loaded.manifest.version,
+            skill_files=loaded.skill_files_count,
+            upserted=summary.unique_processed,
+            deactivated=deactivated,
+        )
 
     def _build_scope_filter(self, scopes: Sequence[RagScope], client_id: int | None):
         if not scopes:
