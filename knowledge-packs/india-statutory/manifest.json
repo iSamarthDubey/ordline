@@ -7,7 +7,8 @@
   "min_app_version": "0.1.0",
   "sha256": "",
   "changelog": [
-    "Initial India statutory knowledge pack structure (GST, TDS, Income Tax)."
+    "Initial India statutory knowledge pack structure (GST, TDS, Income Tax).",
+    "Added CBIC, Income-tax, and ICAI Form 3CD verified rules: GST (Sec 16/Rule 36(4), Sec 17(5), Notification 13/2017 RCM, Sec 50/47, E-Invoice/E-Way Bill), TDS (194 rates, Challan 281/24Q/26Q), and Income Tax (Form 3CD Clauses 21/26/34/44, 115BAC/AIS, Advance Tax/44AD/44ADA, Sec 32 Depreciation/Old Regime)."
   ],
   "domains": [
     "gst",
