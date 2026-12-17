@@ -57,3 +57,26 @@ def test_build_client_mapping_chunk_formats_semantic_card() -> None:
     assert card.client_id == 42
     assert "Tally Ledger: Cloud Hosting Expenses" in card.content
     assert card.metadata["tds_section"] == "194J"
+
+
+def test_chunk_markdown_extracts_yaml_frontmatter() -> None:
+    md = """---
+act: "CGST Act, 2017"
+section: "Section 17(5)"
+effective_from: "2023-10-01"
+source: "https://www.cbic.gov.in/"
+---
+
+# Blocked Credits
+## Motor Vehicles
+Passenger vehicles <= 13 seats are blocked.
+"""
+    chunks = chunk_markdown_document(
+        source_name="SKILL.md", markdown_text=md, act_name="GST"
+    )
+    assert len(chunks) == 1
+    assert not chunks[0].content.startswith("---")
+    assert chunks[0].context_header == "GST | Blocked Credits > Motor Vehicles"
+    assert chunks[0].metadata["section"] == "Section 17(5)"
+    assert chunks[0].metadata["effective_from"] == "2023-10-01"
+    assert chunks[0].metadata["source"] == "https://www.cbic.gov.in/"

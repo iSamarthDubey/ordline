@@ -5,6 +5,25 @@ import re
 from src.modules.rag.protocols import RagChunkInput
 
 _HEADING_RE = re.compile(r"^(#{1,4})\s+(.+?)\s*$")
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?", re.DOTALL)
+
+
+def _extract_frontmatter(text: str) -> tuple[dict[str, str], str]:
+    """Strip leading YAML frontmatter and extract scalar metadata fields."""
+    match = _FRONTMATTER_RE.match(text)
+    if not match:
+        return {}, text
+    meta: dict[str, str] = {}
+    for raw_line in match.group(1).splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        key, _, val = line.partition(":")
+        k = key.strip()
+        v = val.strip().strip('"').strip("'")
+        if k and v:
+            meta[k] = v
+    return meta, text[match.end() :].strip()
 
 
 def _split_preserving_tables(body: str, max_chars: int) -> list[str]:
@@ -71,6 +90,9 @@ def chunk_markdown_document(
     text = markdown_text.strip()
     if not text:
         return []
+    frontmatter, text = _extract_frontmatter(text)
+    if not text:
+        return []
 
     heading_stack: list[tuple[int, str]] = []
     sections: list[tuple[str, str]] = []
@@ -112,7 +134,7 @@ def chunk_markdown_document(
                     source_name=source_name.strip(),
                     context_header=header[:300],
                     content=part,
-                    metadata={"act": act_name.strip(), "chunk_index": idx},
+                    metadata={**frontmatter, "act": act_name.strip(), "chunk_index": idx},
                 )
             )
             idx += 1
