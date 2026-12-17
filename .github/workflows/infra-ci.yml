@@ -1,6 +1,11 @@
 name: Infrastructure CI
 
 on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "infra/**"
+      - ".github/workflows/infra-ci.yml"
   pull_request:
     branches: [dev, main]
     paths:

@@ -1,6 +1,11 @@
 name: Connectors CI
 
 on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "apps/connectors/**"
+      - ".github/workflows/connectors-ci.yml"
   pull_request:
     branches: [dev, main]
     paths:
