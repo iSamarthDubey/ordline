@@ -9,7 +9,7 @@ description = "Outbound on-device & ERP connector runtime (TallyPrime, future Bu
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.28.0",
-    "pydantic>=2.10.0",
+    "pydantic>=2.14.4",
     "pydantic-settings>=2.6.0",
 ]
 
