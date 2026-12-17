@@ -12,7 +12,6 @@ const python =
   [
     resolve(apiDir, ".venv/Scripts/python.exe"),
     resolve(apiDir, ".venv/bin/python"),
-    resolve(root, "../../../backend/.venv/Scripts/python.exe"),
   ].find((candidate) => existsSync(candidate));
 
 if (!python) {
