@@ -1,0 +1,21 @@
+Ordline Enterprise Edition (EE) License
+
+Copyright (c) 2026 Samarth Dubey. All rights reserved.
+
+All files located inside any `ee/` directory in this repository (including,
+without limitation, `apps/api/src/ee/`, `apps/ai/src/ee/`, and
+`apps/web/src/ee/`) are proprietary commercial software and are NOT licensed
+under the GNU Affero General Public License v3.0 (`LICENSE`).
+
+1. Permitted Use
+   You may only use, execute, or deploy the Enterprise Edition (`ee/`) features
+   with a valid, unexpired commercial license key issued by the copyright holder
+   or on the official Ordline Cloud SaaS platform.
+
+2. Restrictions
+   Without a valid commercial license, you may not copy, modify, redistribute,
+   sublicense, circumvent license checks, or run `ee/` features in production.
+
+3. Open-Source Core
+   Core functionality outside `ee/` directories remains governed exclusively
+   by the GNU Affero General Public License v3.0 (`LICENSE`).

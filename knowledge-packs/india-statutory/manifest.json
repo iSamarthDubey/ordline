@@ -1,0 +1,17 @@
+{
+  "pack_id": "india-statutory",
+  "version": "2026.12.0",
+  "channel": "stable",
+  "embedding_model": "BAAI/bge-small-en-v1.5",
+  "embedding_dim": 384,
+  "min_app_version": "0.1.0",
+  "sha256": "",
+  "changelog": [
+    "Initial India statutory knowledge pack structure (GST, TDS, Income Tax)."
+  ],
+  "domains": [
+    "gst",
+    "tds",
+    "income-tax"
+  ]
+}
