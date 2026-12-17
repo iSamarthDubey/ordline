@@ -2,21 +2,55 @@ version: 2
 updates:
   - package-ecosystem: "pip"
     directory: "/apps/api"
+    target-branch: "dev"
+    open-pull-requests-limit: 2
     schedule:
       interval: "weekly"
+    groups:
+      api-python:
+        patterns:
+          - "*"
+
   - package-ecosystem: "pip"
     directory: "/apps/ai"
+    target-branch: "dev"
+    open-pull-requests-limit: 2
     schedule:
       interval: "weekly"
+    groups:
+      ai-python:
+        patterns:
+          - "*"
+
   - package-ecosystem: "pip"
     directory: "/apps/connectors"
+    target-branch: "dev"
+    open-pull-requests-limit: 2
     schedule:
       interval: "weekly"
+    groups:
+      connectors-python:
+        patterns:
+          - "*"
+
   - package-ecosystem: "npm"
     directory: "/apps/web"
+    target-branch: "dev"
+    open-pull-requests-limit: 2
     schedule:
       interval: "weekly"
+    groups:
+      web-npm:
+        patterns:
+          - "*"
+
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "dev"
+    open-pull-requests-limit: 2
     schedule:
       interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
