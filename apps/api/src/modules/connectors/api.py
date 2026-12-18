@@ -85,7 +85,7 @@ async def sync_tally_ledgers(
     ]
     stmt = insert(ClientTallyLedger).values(rows)
     upsert = stmt.on_conflict_do_update(
-        constraint="uq_client_tally_ledger",
+        constraint="uq_client_ledger",
         set_={
             "parent_group": stmt.excluded.parent_group,
             "gstin": stmt.excluded.gstin,
