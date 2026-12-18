@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
+import { CheckCheck, Download, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -30,6 +30,7 @@ import {
 import {
   approveVouchers,
   createManualVoucher,
+  getPendingTallyBatch,
   listTallyLedgers,
   listVouchers,
   rejectVouchers,
@@ -242,6 +243,27 @@ export function VouchersView() {
     setSelectedIds(checked ? draftIds : []);
   };
 
+  const handleDownloadTallyXml = async () => {
+    if (activeClientId === null) return;
+    try {
+      const batch = await getPendingTallyBatch(activeClientId);
+      if (!batch.tally_xml || batch.voucher_count === 0) {
+        toast.error(workbenchCopy.noDataDescription);
+        return;
+      }
+      const blob = new Blob([batch.tally_xml], { type: "application/xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `tally-vouchers-client-${activeClientId}.xml`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(`${workbenchCopy.tallyXmlDownloadedToast} (${batch.voucher_count})`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    }
+  };
+
   const openEditModal = (row: VoucherResponse) => {
     const idx = counterpartyIndex(row);
     const currentLedger = row.lines_json[idx] ? String(row.lines_json[idx].ledger_name) : "";
@@ -370,6 +392,14 @@ export function VouchersView() {
         subtitle={workbenchCopy.vouchersSubtitle}
         actions={
           <HStack gap={2} wrap>
+            <Button
+              variant="secondary"
+              icon={<Download size={16} aria-hidden="true" />}
+              disabled={queuedTotal === 0}
+              onClick={() => void handleDownloadTallyXml()}
+            >
+              {`${workbenchCopy.downloadTallyXmlAction} (${queuedTotal})`}
+            </Button>
             <Button
               variant="secondary"
               icon={<Plus size={16} aria-hidden="true" />}

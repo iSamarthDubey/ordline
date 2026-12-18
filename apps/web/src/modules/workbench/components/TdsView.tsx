@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Calculator, Upload } from "lucide-react";
+import { Calculator, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -58,7 +58,8 @@ function sectionCodeForChallan(payments: VendorPaymentForTDS[]): string {
 }
 
 export function TdsView() {
-  const { activeClientId, activeClient, financialYear: globalFy, quarter: globalQuarter } = useClientWorkspace();
+  const { activeClientId, activeClient, financialYear: globalFy, quarter: globalQuarter, openCopilot } =
+    useClientWorkspace();
   const [tanOverride, setTanOverride] = useState<{ clientId: number | null; value: string } | null>(null);
   const [fyOverride, setFyOverride] = useState<string | null>(null);
   const [quarterOverride, setQuarterOverride] = useState<"Q1" | "Q2" | "Q3" | "Q4" | null>(null);
@@ -309,6 +310,26 @@ export function TdsView() {
                           {formatAmount(line.short_deduction)}
                         </Badge>
                       ),
+                    },
+                    {
+                      key: "actions",
+                      label: workbenchCopy.colActions,
+                      align: "right",
+                      render: (line) =>
+                        Number(line.short_deduction) > 0 || line.vendor_pan_masked === "NO_PAN_206AA" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<Sparkles size={14} aria-hidden="true" />}
+                            onClick={() =>
+                              openCopilot(
+                                `Explain TDS deduction for ${line.vendor_name} under Section ${line.section} (PAN status: ${line.vendor_pan_masked}, Expected: ₹${formatAmount(line.expected_tds)}, Shortfall: ₹${formatAmount(line.short_deduction)}). Include Sec 206AA and Challan 281 steps.`,
+                              )
+                            }
+                          >
+                            {workbenchCopy.askAiExplainAction}
+                          </Button>
+                        ) : null,
                     },
                   ]}
                   rows={summary26q.lines}

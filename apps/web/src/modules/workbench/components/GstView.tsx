@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Download, Play, Upload } from "lucide-react";
+import { Download, Play, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -63,7 +63,7 @@ function parseInvoiceRows(raw: string, isJson: boolean, gstin: string, period: s
 }
 
 export function GstView() {
-  const { activeClientId, activeClient, period, setPeriod } = useClientWorkspace();
+  const { activeClientId, activeClient, period, setPeriod, openCopilot } = useClientWorkspace();
   const [gstinOverride, setGstinOverride] = useState<{ clientId: number | null; value: string } | null>(null);
   const [bucketFilter, setBucketFilter] = useState("");
   const [purchaseRecords, setPurchaseRecords] = useState<GSTInvoiceRecord[]>([]);
@@ -361,6 +361,26 @@ export function GstView() {
                       key: "detail",
                       label: workbenchCopy.colDetail,
                       render: (f) => <Text variant="bodySm">{f.detail}</Text>,
+                    },
+                    {
+                      key: "actions",
+                      label: workbenchCopy.colActions,
+                      align: "right",
+                      render: (f) =>
+                        f.status !== "matched" ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<Sparkles size={14} aria-hidden="true" />}
+                            onClick={() =>
+                              openCopilot(
+                                `Explain GSTR-2B reconciliation status "${f.status}" for invoice ${f.invoice_number} (Supplier GSTIN: ${f.supplier_gstin}): ${f.detail}. What ITC action is required under CGST Sec 16(2)(aa) / Rule 36(4)?`,
+                              )
+                            }
+                          >
+                            {workbenchCopy.askAiExplainAction}
+                          </Button>
+                        ) : null,
                     },
                   ]}
                   rows={

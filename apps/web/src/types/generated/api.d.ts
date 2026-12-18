@@ -169,7 +169,7 @@ export interface paths {
         put?: never;
         /**
          * Extract Pdf Text
-         * @description Extract selectable text from an uploaded PDF (supports password-protected bank PDFs).
+         * @description Extract text from digital PDFs, or fall back to Vision OCR for scanned PDFs/images.
          */
         post: operations["extract_pdf_text_api_v1_ingestion_extract_pdf_post"];
         delete?: never;

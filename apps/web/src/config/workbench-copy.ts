@@ -373,4 +373,5 @@ export const workbenchCopy = {
   closeStepIntake: "2. Data Intake",
   closeStepQueue: "3. Ledger Queue",
   closeStepFilings: "4. GST & Audit",
+  tallyXmlDownloadedToast: "TallyPrime XML downloaded.",
 } as const;
