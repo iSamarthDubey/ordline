@@ -178,6 +178,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Knowledge Sources */
+        get: operations["list_knowledge_sources_api_v1_knowledge_sources_get"];
+        put?: never;
+        /** Create Knowledge Source */
+        post: operations["create_knowledge_source_api_v1_knowledge_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Knowledge Versions */
+        get: operations["list_knowledge_versions_api_v1_knowledge_versions_get"];
+        put?: never;
+        /** Create Knowledge Version */
+        post: operations["create_knowledge_version_api_v1_knowledge_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Knowledge Version */
+        post: operations["verify_knowledge_version_api_v1_knowledge_versions__version_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transition Knowledge Version Status */
+        post: operations["transition_knowledge_version_status_api_v1_knowledge_versions__version_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Knowledge Document */
+        post: operations["upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extract Uploaded Knowledge Document */
+        post: operations["extract_uploaded_knowledge_document_api_v1_knowledge_versions__version_id__extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest Verified Knowledge Document */
+        post: operations["ingest_verified_knowledge_document_api_v1_knowledge_versions__version_id__ingest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/vouchers/draft": {
         parameters: {
             query?: never;
@@ -903,6 +1024,14 @@ export interface components {
             /** Password */
             password?: string | null;
         };
+        /** Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post */
+        Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: Blob;
+        };
         /** BookPaymentRecord */
         BookPaymentRecord: {
             /** Reference */
@@ -1097,6 +1226,37 @@ export interface components {
              * @enum {string}
              */
             source_tier?: "exact_rule" | "hybrid_rag" | "llm_fallback" | "human_fallback" | "manual";
+        };
+        /** CreateKnowledgeSourceRequest */
+        CreateKnowledgeSourceRequest: {
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Jurisdiction */
+            jurisdiction: string;
+            /** Issuing Authority */
+            issuing_authority: string;
+            /** Description */
+            description?: string | null;
+        };
+        /** CreateKnowledgeVersionRequest */
+        CreateKnowledgeVersionRequest: {
+            /** Source Id */
+            source_id: number;
+            /** Version Label */
+            version_label: string;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /**
+             * Official Url
+             * Format: uri
+             */
+            official_url: string;
         };
         /** DocumentSummaryResponse */
         DocumentSummaryResponse: {
@@ -1549,6 +1709,93 @@ export interface components {
             /** Deduplicated */
             deduplicated: boolean;
             invoice: components["schemas"]["GSTInvoiceRecord-Output"];
+        };
+        /** KnowledgeExtractionResponse */
+        KnowledgeExtractionResponse: {
+            /** Version Id */
+            version_id: number;
+            /** Extraction Status */
+            extraction_status: string;
+            /** Extracted Sha256 */
+            extracted_sha256: string;
+            /** Extracted Storage Key */
+            extracted_storage_key: string;
+            /** Character Count */
+            character_count: number;
+            /** Page Count */
+            page_count: number;
+        };
+        /** KnowledgeSourceResponse */
+        KnowledgeSourceResponse: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Jurisdiction */
+            jurisdiction: string;
+            /** Issuing Authority */
+            issuing_authority: string;
+            /** Description */
+            description: string | null;
+        };
+        /** KnowledgeUploadResponse */
+        KnowledgeUploadResponse: {
+            /** Version Id */
+            version_id: number;
+            /** Source Id */
+            source_id: number;
+            /** Filename */
+            filename: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Storage Key */
+            storage_key: string;
+            /** Status */
+            status: string;
+        };
+        /** KnowledgeVersionResponse */
+        KnowledgeVersionResponse: {
+            /** Id */
+            id: number;
+            /** Source Id */
+            source_id: number;
+            /** Version Label */
+            version_label: string;
+            /** Publication Date */
+            publication_date: string | null;
+            /** Effective From */
+            effective_from: string | null;
+            /** Effective To */
+            effective_to: string | null;
+            /** Official Url */
+            official_url: string | null;
+            /** File Sha256 */
+            file_sha256: string | null;
+            /** Storage Key */
+            storage_key: string | null;
+            /** Original Filename */
+            original_filename?: string | null;
+            /** Extracted Sha256 */
+            extracted_sha256?: string | null;
+            /** Extracted Storage Key */
+            extracted_storage_key?: string | null;
+            /**
+             * Extraction Status
+             * @default not_started
+             */
+            extraction_status?: string;
+            /** Extraction Error */
+            extraction_error?: string | null;
+            /** Status */
+            status: string;
+            /** Verified By */
+            verified_by?: string | null;
+            /** Verified At */
+            verified_at?: string | null;
+            /** Verification Notes */
+            verification_notes?: string | null;
         };
         /** MappingRuleDTO */
         MappingRuleDTO: {
@@ -2021,6 +2268,19 @@ export interface components {
              */
             tds_already_deducted?: number | string;
         };
+        /** VerifyKnowledgeVersionRequest */
+        VerifyKnowledgeVersionRequest: {
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Verified By */
+            verified_by?: string | null;
+            /** Verification Notes */
+            verification_notes?: string | null;
+        };
         /** VoucherResponse */
         VoucherResponse: {
             /** Id */
@@ -2071,7 +2331,9 @@ export interface operations {
     list_clients_api_v1_clients_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2086,12 +2348,23 @@ export interface operations {
                     "application/json": components["schemas"]["ClientResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_client_api_v1_clients_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2124,7 +2397,9 @@ export interface operations {
     list_client_summaries_api_v1_clients_summary_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2139,12 +2414,23 @@ export interface operations {
                     "application/json": components["schemas"]["ClientSummaryResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     update_client_api_v1_clients__client_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 client_id: number;
             };
@@ -2179,7 +2465,9 @@ export interface operations {
     list_mapping_rules_api_v1_clients__client_id__rules_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 client_id: number;
             };
@@ -2210,7 +2498,9 @@ export interface operations {
     upsert_mapping_rule_api_v1_clients__client_id__rules_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 client_id: number;
             };
@@ -2245,7 +2535,9 @@ export interface operations {
     list_tally_ledgers_api_v1_clients__client_id__ledgers_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 client_id: number;
             };
@@ -2276,7 +2568,9 @@ export interface operations {
     ingest_bank_csv_api_v1_ingestion_bank_csv_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2309,7 +2603,9 @@ export interface operations {
     ingest_invoice_text_api_v1_ingestion_invoice_text_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2342,7 +2638,9 @@ export interface operations {
     ingest_gstr2b_json_api_v1_ingestion_gstr2b_json_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2378,7 +2676,9 @@ export interface operations {
                 client_id: number;
                 doc_type?: string | null;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2407,7 +2707,9 @@ export interface operations {
     extract_pdf_text_api_v1_ingestion_extract_pdf_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2437,10 +2739,324 @@ export interface operations {
             };
         };
     };
+    list_knowledge_sources_api_v1_knowledge_sources_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_source_api_v1_knowledge_sources_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKnowledgeSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_versions_api_v1_knowledge_versions_get: {
+        parameters: {
+            query?: {
+                source_id?: number | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_version_api_v1_knowledge_versions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKnowledgeVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_knowledge_version_api_v1_knowledge_versions__version_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-reviewer-id"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerifyKnowledgeVersionRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_knowledge_version_status_api_v1_knowledge_versions__version_id__status_post: {
+        parameters: {
+            query: {
+                status: "rejected" | "superseded";
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_uploaded_knowledge_document_api_v1_knowledge_versions__version_id__extract_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeExtractionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_verified_knowledge_document_api_v1_knowledge_versions__version_id__ingest_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number | string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_draft_voucher_api_v1_accounting_vouchers_draft_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2473,7 +3089,9 @@ export interface operations {
     draft_purchase_from_invoice_api_v1_accounting_vouchers_purchase_from_invoice_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2506,7 +3124,9 @@ export interface operations {
     draft_voucher_from_bank_row_api_v1_accounting_vouchers_draft_from_bank_row_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2542,7 +3162,9 @@ export interface operations {
                 client_id: number;
                 status?: string | null;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2571,7 +3193,9 @@ export interface operations {
     approve_vouchers_api_v1_accounting_vouchers_approve_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2604,7 +3228,9 @@ export interface operations {
     update_draft_voucher_api_v1_accounting_vouchers__voucher_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path: {
                 voucher_id: number;
             };
@@ -2639,7 +3265,9 @@ export interface operations {
     reject_vouchers_api_v1_accounting_vouchers_reject_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2672,7 +3300,9 @@ export interface operations {
     run_gstr2b_reconcile_api_v1_reconcile_gstr2b_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2705,7 +3335,9 @@ export interface operations {
     run_bank_reconcile_api_v1_reconcile_brs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2738,7 +3370,9 @@ export interface operations {
     download_gstr2b_workbook_api_v1_reconcile_gstr2b_workbook_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2769,7 +3403,9 @@ export interface operations {
     download_brs_workbook_api_v1_reconcile_brs_workbook_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2800,7 +3436,9 @@ export interface operations {
     preview_tds_26q_api_v1_reconcile_tds_26q_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2833,7 +3471,9 @@ export interface operations {
     preview_gstr3b_api_v1_reconcile_gstr_3b_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2866,7 +3506,9 @@ export interface operations {
     preview_tds_24q_api_v1_reconcile_tds_24q_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2899,7 +3541,9 @@ export interface operations {
     preview_challan_281_api_v1_reconcile_challan_281_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2932,7 +3576,9 @@ export interface operations {
     evaluate_tax_audit_api_v1_reconcile_tax_audit_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2965,7 +3611,9 @@ export interface operations {
     parse_ais_json_endpoint_api_v1_reconcile_parse_ais_json_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2998,7 +3646,9 @@ export interface operations {
     reconcile_ais_form16_api_v1_reconcile_ais_form16_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3031,7 +3681,9 @@ export interface operations {
     generate_itr_draft_api_v1_reconcile_itr_draft_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3064,7 +3716,9 @@ export interface operations {
     download_form16_part_b_pdf_api_v1_reconcile_form16_pdf_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3095,7 +3749,9 @@ export interface operations {
     run_client_gstr2b_reconcile_api_v1_reconcile_gstr2b_from_client_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3128,7 +3784,9 @@ export interface operations {
     download_client_gstr2b_workbook_api_v1_reconcile_gstr2b_from_client_workbook_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3159,7 +3817,9 @@ export interface operations {
     evaluate_client_tax_audit_api_v1_reconcile_tax_audit_from_client_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3192,7 +3852,9 @@ export interface operations {
     sync_tally_ledgers_api_v1_connectors_tally_ledgers_sync_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3230,7 +3892,9 @@ export interface operations {
                 client_id: number;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -3259,7 +3923,9 @@ export interface operations {
     acknowledge_tally_push_api_v1_connectors_tally_ack_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
