@@ -169,6 +169,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/ocr-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ocr Images
+         * @description Transcribe text from scanned PDF pages or invoice images using a Vision LLM.
+         */
+        post: operations["ocr_images_api_v1_agents_ocr_images_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -322,6 +342,23 @@ export interface components {
             tds_section: string;
             /** Notes */
             notes?: string | null;
+        };
+        /** OcrImagesRequest */
+        OcrImagesRequest: {
+            /** Images */
+            images: string[];
+            /**
+             * Document Hint
+             * @default invoice
+             */
+            document_hint: string;
+        };
+        /** OcrImagesResponse */
+        OcrImagesResponse: {
+            /** Extracted Text */
+            extracted_text: string;
+            /** Pages Processed */
+            pages_processed: number;
         };
         /** RagAskRequest */
         RagAskRequest: {
@@ -767,6 +804,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlmModelsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ocr_images_api_v1_agents_ocr_images_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+                "x-llm-model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OcrImagesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OcrImagesResponse"];
                 };
             };
             /** @description Validation Error */

@@ -91,7 +91,7 @@ export const workbenchCopy = {
   invoiceFilenameLabel: "Invoice filename",
   invoiceFilenamePlaceholder: "vendor-inv-001.pdf",
   invoiceTextLabel: "Normalized invoice text or extracted PDF text",
-  invoiceUploadPdfAction: "Extract Invoice PDF",
+  invoiceUploadPdfAction: "Extract PDF / Image (OCR)",
   ingestInvoiceAction: "Verify & Save Invoice",
   invoiceSavedToast: "Verified invoice math and saved to vault.",
   uploadGstr2bAction: "Upload Portal GSTR-2B .json",

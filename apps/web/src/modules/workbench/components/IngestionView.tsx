@@ -454,7 +454,7 @@ export function IngestionView() {
               </Grid>
               <HStack gap={3}>
                 <FileUploadTrigger
-                  accept=".pdf,application/pdf"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
                   onFileSelect={(f) => invoicePdfMutation.mutate(f)}
                 >
                   <Button

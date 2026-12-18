@@ -1,3 +1,4 @@
+import { getByokHeaders } from "@/lib/api/byok";
 import { aiApi, coreApi, unwrapApi } from "@/lib/api/typed-client";
 import type { components as AiSchemas } from "@/types/generated/ai-api";
 import type { components as ApiSchemas } from "@/types/generated/api";
@@ -309,6 +310,7 @@ export async function extractPdfText(file: File, password?: string): Promise<Ext
   const response = await fetch("/api/core/api/v1/ingestion/extract-pdf", {
     method: "POST",
     credentials: "same-origin",
+    headers: getByokHeaders(),
     body: formData,
   });
   if (!response.ok) {
