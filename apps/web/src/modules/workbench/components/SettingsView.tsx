@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenCheck, Plus, RefreshCw, Save, Upload } from "lucide-react";
+import { BookOpenCheck, KeyRound, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -20,6 +20,7 @@ import {
   HStack,
   Input,
   PageHeader,
+  Select,
   Stack,
   Tabs,
   TabsContent,
@@ -29,6 +30,15 @@ import {
   Textarea,
 } from "@/design-system";
 import {
+  BYOK_PROVIDERS,
+  getProviderDefaultConfig,
+  readByokStore,
+  writeByokStore,
+  type ByokLlmConfig,
+  type ByokStoreState,
+} from "@/lib/api/byok";
+import {
+  fetchProviderModels,
   getKnowledgePackStatus,
   ingestStatutoryMarkdown,
   listTallyLedgers,
@@ -62,6 +72,80 @@ export function SettingsView() {
   const [ledgerGstin, setLedgerGstin] = useState("");
   const [ledgerTds, setLedgerTds] = useState("");
   const [packReleaseUrl, setPackReleaseUrl] = useState("");
+  const [byokStore, setByokStore] = useState<ByokStoreState>(() => readByokStore());
+  const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
+    const initial = readByokStore();
+    return initial.activeProviderId || BYOK_PROVIDERS[0].id;
+  });
+  const [byokDraft, setByokDraft] = useState<ByokLlmConfig>(() => {
+    const initial = readByokStore();
+    const id = initial.activeProviderId || BYOK_PROVIDERS[0].id;
+    return initial.providers[id] ?? getProviderDefaultConfig(id);
+  });
+  const [showByokKey, setShowByokKey] = useState(false);
+  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
+
+  const fetchModelsMutation = useMutation({
+    mutationFn: () => fetchProviderModels(byokDraft.baseUrl, byokDraft.apiKey),
+    onSuccess: (res) => {
+      setFetchedModels(res.models);
+      if (!byokDraft.model && res.models.length > 0) {
+        setByokDraft((prev) => ({ ...prev, model: res.models[0] }));
+      }
+      toast.success(`${workbenchCopy.byokConnectedStatus} (${res.models.length})`);
+    },
+    onError: (err) => {
+      setFetchedModels([]);
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const handleSelectProvider = (providerId: string) => {
+    setSelectedProviderId(providerId);
+    setByokDraft(byokStore.providers[providerId] ?? getProviderDefaultConfig(providerId));
+    setFetchedModels([]);
+    fetchModelsMutation.reset();
+  };
+
+  const handleSaveByok = () => {
+    const cleaned: ByokLlmConfig = {
+      baseUrl: byokDraft.baseUrl.trim(),
+      model: byokDraft.model.trim(),
+      apiKey: byokDraft.apiKey.trim(),
+    };
+    const nextStore: ByokStoreState = {
+      activeProviderId: selectedProviderId,
+      providers: {
+        ...byokStore.providers,
+        [selectedProviderId]: cleaned,
+      },
+    };
+    writeByokStore(nextStore);
+    setByokStore(nextStore);
+    setByokDraft(cleaned);
+    toast.success(workbenchCopy.byokSavedToast);
+  };
+
+  const handleClearByok = () => {
+    const remaining = { ...byokStore.providers };
+    delete remaining[selectedProviderId];
+    const nextActive =
+      byokStore.activeProviderId === selectedProviderId ? "" : byokStore.activeProviderId;
+    const nextStore: ByokStoreState = { activeProviderId: nextActive, providers: remaining };
+    writeByokStore(nextStore);
+    setByokStore(nextStore);
+    setByokDraft(getProviderDefaultConfig(selectedProviderId));
+    setFetchedModels([]);
+    fetchModelsMutation.reset();
+    toast.success(workbenchCopy.byokClearedToast);
+  };
+
+  const activeProviderLabel =
+    BYOK_PROVIDERS.find((p) => p.id === byokStore.activeProviderId)?.label ??
+    byokStore.activeProviderId;
+  const activeProviderConfig = byokStore.activeProviderId
+    ? byokStore.providers[byokStore.activeProviderId]
+    : undefined;
 
   const packStatusQuery = useQuery({
     queryKey: ["knowledge-pack-status"],
@@ -227,6 +311,7 @@ export function SettingsView() {
           <TabsTrigger value="profile">{workbenchCopy.settingsTabProfile}</TabsTrigger>
           <TabsTrigger value="ledgers">{workbenchCopy.settingsTabLedgers}</TabsTrigger>
           <TabsTrigger value="knowledge">{workbenchCopy.settingsTabKnowledge}</TabsTrigger>
+          <TabsTrigger value="ai">{workbenchCopy.settingsTabAi}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile">
@@ -412,11 +497,11 @@ export function SettingsView() {
                     {packStatusQuery.data ? (
                       <>
                         <Badge variant={packStatusQuery.data.active_chunks > 0 ? "success" : "warning"}>
-                          {packStatusQuery.data.active_chunks} chunks
+                          {`${packStatusQuery.data.active_chunks} ${workbenchCopy.packChunksLabel}`}
                         </Badge>
                         {packStatusQuery.data.pack_versions.length > 0 ? (
                           packStatusQuery.data.pack_versions.map((ver) => (
-                            <CodeBadge key={ver}>v{ver}</CodeBadge>
+                            <CodeBadge key={ver}>{`v${ver}`}</CodeBadge>
                           ))
                         ) : (
                           <Badge variant="neutral">{workbenchCopy.packSyncEmpty}</Badge>
@@ -440,7 +525,9 @@ export function SettingsView() {
                 <HStack justify="between" align="center" wrap gap={3}>
                   <Text variant="bodySm" tone="muted">
                     {packStatusQuery.data
-                      ? `${packStatusQuery.data.pack_repo}${packStatusQuery.data.auto_sync_enabled ? " · auto-sync on boot" : ""}`
+                      ? packStatusQuery.data.auto_sync_enabled
+                        ? `${packStatusQuery.data.pack_repo} · ${workbenchCopy.packAutoSyncNote}`
+                        : packStatusQuery.data.pack_repo
                       : ""}
                   </Text>
                   <Button
@@ -517,6 +604,165 @@ export function SettingsView() {
             </form>
             </Card>
           </Stack>
+        </TabsContent>
+
+        <TabsContent value="ai">
+          <Card>
+            <CardHeader
+              title={workbenchCopy.byokTitle}
+              subtitle={workbenchCopy.byokSubtitle}
+              action={
+                <Badge variant={byokStore.activeProviderId ? "success" : "neutral"}>
+                  {byokStore.activeProviderId
+                    ? `${workbenchCopy.byokActiveBadge}: ${activeProviderLabel}${activeProviderConfig?.model ? ` · ${activeProviderConfig.model}` : ""}`
+                    : workbenchCopy.byokServerDefaultBadge}
+                </Badge>
+              }
+            />
+            <Stack gap={4}>
+              <Stack gap={2}>
+                <Text variant="label">{workbenchCopy.byokPresetLabel}</Text>
+                <HStack gap={2} wrap>
+                  {BYOK_PROVIDERS.map((provider) => {
+                    const isSelected = selectedProviderId === provider.id;
+                    const isActive = byokStore.activeProviderId === provider.id;
+                    const hasSaved = Boolean(
+                      byokStore.providers[provider.id]?.apiKey ||
+                        byokStore.providers[provider.id]?.model,
+                    );
+                    return (
+                      <Button
+                        key={provider.id}
+                        type="button"
+                        size="sm"
+                        variant={isSelected ? "primary" : "secondary"}
+                        onClick={() => handleSelectProvider(provider.id)}
+                      >
+                        {provider.label}
+                        {isActive
+                          ? ` (${workbenchCopy.byokActiveBadge})`
+                          : hasSaved
+                            ? ` (${workbenchCopy.byokSavedDotLabel})`
+                            : ""}
+                      </Button>
+                    );
+                  })}
+                </HStack>
+              </Stack>
+
+              {fetchModelsMutation.error instanceof Error && (
+                <AlertBanner variant="danger">{fetchModelsMutation.error.message}</AlertBanner>
+              )}
+
+              <Grid columns={{ base: 1, sm: 2 }} gap={3}>
+                <FormField label={workbenchCopy.byokBaseUrlLabel} required>
+                  <Input
+                    name="byok-base-url"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    value={byokDraft.baseUrl}
+                    placeholder={workbenchCopy.byokBaseUrlPlaceholder}
+                    onChange={(e) =>
+                      setByokDraft((prev) => ({ ...prev, baseUrl: e.target.value }))
+                    }
+                  />
+                </FormField>
+
+                <FormField label={workbenchCopy.byokApiKeyLabel}>
+                  <HStack gap={2} align="center">
+                    <Input
+                      className="min-w-0 flex-1"
+                      type={showByokKey ? "text" : "password"}
+                      name="byok-provider-secret"
+                      autoComplete="new-password"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      value={byokDraft.apiKey}
+                      placeholder={workbenchCopy.byokApiKeyPlaceholder}
+                      onChange={(e) =>
+                        setByokDraft((prev) => ({ ...prev, apiKey: e.target.value }))
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0 whitespace-nowrap"
+                      onClick={() => setShowByokKey((prev) => !prev)}
+                    >
+                      {showByokKey ? workbenchCopy.byokHideKeyLabel : workbenchCopy.byokShowKeyLabel}
+                    </Button>
+                  </HStack>
+                </FormField>
+              </Grid>
+
+              <FormField label={workbenchCopy.byokModelLabel}>
+                <HStack gap={2} align="center" wrap>
+                  {fetchedModels.length > 0 ? (
+                    <Select
+                      className="min-w-60 flex-1"
+                      value={byokDraft.model}
+                      placeholder={workbenchCopy.byokModelPlaceholder}
+                      options={
+                        byokDraft.model && !fetchedModels.includes(byokDraft.model)
+                          ? [
+                              { value: byokDraft.model, label: byokDraft.model },
+                              ...fetchedModels.map((m) => ({ value: m, label: m })),
+                            ]
+                          : fetchedModels.map((m) => ({ value: m, label: m }))
+                      }
+                      onChange={(e) =>
+                        setByokDraft((prev) => ({ ...prev, model: e.target.value }))
+                      }
+                    />
+                  ) : (
+                    <Input
+                      className="min-w-60 flex-1"
+                      name="byok-model-id"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      value={byokDraft.model}
+                      placeholder={workbenchCopy.byokModelPlaceholder}
+                      onChange={(e) =>
+                        setByokDraft((prev) => ({ ...prev, model: e.target.value }))
+                      }
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="shrink-0 whitespace-nowrap"
+                    icon={<RefreshCw size={15} aria-hidden="true" />}
+                    loading={fetchModelsMutation.isPending}
+                    disabled={!byokDraft.baseUrl.trim()}
+                    onClick={() => fetchModelsMutation.mutate()}
+                  >
+                    {workbenchCopy.byokFetchModelsAction}
+                  </Button>
+                </HStack>
+              </FormField>
+
+              <HStack justify="end" gap={2}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon={<Trash2 size={15} aria-hidden="true" />}
+                  onClick={handleClearByok}
+                >
+                  {workbenchCopy.byokClearAction}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  icon={<KeyRound size={15} aria-hidden="true" />}
+                  disabled={!byokDraft.baseUrl.trim()}
+                  onClick={handleSaveByok}
+                >
+                  {workbenchCopy.byokSaveAction}
+                </Button>
+              </HStack>
+            </Stack>
+          </Card>
         </TabsContent>
       </Tabs>
     </Stack>

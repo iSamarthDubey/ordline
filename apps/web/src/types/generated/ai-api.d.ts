@@ -83,7 +83,7 @@ export interface paths {
         put?: never;
         /**
          * Ask Rag
-         * @description Answer an accounting/statutory query strictly grounded on Hybrid RAG evidence.
+         * @description Answer an accounting/statutory query with Hybrid RAG evidence + conversational LLM.
          */
         post: operations["ask_rag_api_v1_rag_ask_post"];
         delete?: never;
@@ -149,6 +149,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Llm Models
+         * @description Fetch live available model IDs from the configured OpenAI-compatible provider.
+         */
+        get: operations["list_llm_models_api_v1_agents_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -173,6 +193,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ChatTurnDTO */
+        ChatTurnDTO: {
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
+        };
         /** ClassificationDecision */
         ClassificationDecision: {
             /** Tally Ledger */
@@ -269,6 +296,13 @@ export interface components {
             /** Release Url */
             release_url?: string | null;
         };
+        /** LlmModelsResponse */
+        LlmModelsResponse: {
+            /** Base Url */
+            base_url: string;
+            /** Models */
+            models: string[];
+        };
         /** MappingFeedbackRequest */
         MappingFeedbackRequest: {
             /** Client Id */
@@ -288,6 +322,27 @@ export interface components {
             tds_section: string;
             /** Notes */
             notes?: string | null;
+        };
+        /** RagAskRequest */
+        RagAskRequest: {
+            /** Query */
+            query: string;
+            /** Client Id */
+            client_id?: number | null;
+            /** Scopes */
+            scopes?: ("client_memory" | "statutory_law")[];
+            /**
+             * Top K
+             * @default 5
+             */
+            top_k: number;
+            /**
+             * Candidate Pool
+             * @default 25
+             */
+            candidate_pool: number;
+            /** History */
+            history?: components["schemas"]["ChatTurnDTO"][];
         };
         /** RagAskResponse */
         RagAskResponse: {
@@ -569,13 +624,17 @@ export interface operations {
     ask_rag_api_v1_rag_ask_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+                "x-llm-model"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RagSearchRequest"];
+                "application/json": components["schemas"]["RagAskRequest"];
             };
         };
         responses: {
@@ -655,7 +714,11 @@ export interface operations {
     classify_bank_row_api_v1_agents_classify_bank_row_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+                "x-llm-model"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -672,6 +735,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClassificationDecision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_llm_models_api_v1_agents_models_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmModelsResponse"];
                 };
             };
             /** @description Validation Error */

@@ -100,6 +100,16 @@ export async function syncKnowledgePack(releaseUrl?: string): Promise<RagIngestS
   );
 }
 
+export async function fetchProviderModels(
+  baseUrl: string,
+  apiKey: string,
+): Promise<{ base_url: string; models: string[] }> {
+  const headers: Record<string, string> = {};
+  if (baseUrl.trim()) headers["X-LLM-Base-URL"] = baseUrl.trim();
+  if (apiKey.trim()) headers["X-LLM-API-Key"] = apiKey.trim();
+  return unwrapApi(aiApi.GET("/api/v1/agents/models", { headers }));
+}
+
 export async function listVouchers(clientId: number, status?: string): Promise<VoucherResponse[]> {
   return unwrapApi(
     coreApi.GET("/api/v1/accounting/vouchers", {
@@ -185,6 +195,7 @@ export async function searchCopilotRag(
 export async function askCopilotRag(
   query: string,
   clientId?: number | null,
+  history: Array<{ role: "user" | "assistant"; content: string }> = [],
 ): Promise<RagAskResponse> {
   return unwrapApi(
     aiApi.POST("/api/v1/rag/ask", {
@@ -194,6 +205,7 @@ export async function askCopilotRag(
         scopes: clientId ? ["client_memory", "statutory_law"] : ["statutory_law"],
         top_k: 5,
         candidate_pool: 20,
+        history: history.slice(-6),
       },
     }),
   );

@@ -26,7 +26,27 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
         className
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          table: ({ children }) => (
+            <div className="my-2 w-full overflow-x-auto rounded-lg border border-border">
+              <table className="w-full border-collapse text-xs">{children}</table>
+            </div>
+          ),
+          thead: ({ children }) => <thead className="bg-surface-2">{children}</thead>,
+          th: ({ children }) => (
+            <th className="border-b border-border px-2.5 py-1.5 text-left text-xs font-semibold whitespace-nowrap text-text">
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td className="border-b border-border/50 px-2.5 py-1.5 align-top text-xs text-text-2">
+              {children}
+            </td>
+          ),
+        }}
+      >
         {content}
       </ReactMarkdown>
     </div>

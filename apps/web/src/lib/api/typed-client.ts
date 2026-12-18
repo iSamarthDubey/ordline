@@ -1,4 +1,5 @@
-import createClient from "openapi-fetch";
+import createClient, { type Middleware } from "openapi-fetch";
+import { getByokHeaders } from "@/lib/api/byok";
 import type { paths as AiPaths } from "@/types/generated/ai-api";
 import type { paths as ApiPaths } from "@/types/generated/api";
 
@@ -13,12 +14,24 @@ export class ApiError extends Error {
   }
 }
 
+const byokMiddleware: Middleware = {
+  onRequest({ request }) {
+    const extra = getByokHeaders();
+    for (const [key, value] of Object.entries(extra)) {
+      request.headers.set(key, value);
+    }
+    return request;
+  },
+};
+
 export function createCoreApiClient() {
   const baseUrl =
     typeof window === "undefined"
       ? "http://localhost/api/core"
       : `${window.location.origin}/api/core`;
-  return createClient<ApiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<ApiPaths>({ baseUrl, credentials: "same-origin" });
+  client.use(byokMiddleware);
+  return client;
 }
 
 export function createAiApiClient() {
@@ -26,7 +39,9 @@ export function createAiApiClient() {
     typeof window === "undefined"
       ? "http://localhost/api/ai"
       : `${window.location.origin}/api/ai`;
-  return createClient<AiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<AiPaths>({ baseUrl, credentials: "same-origin" });
+  client.use(byokMiddleware);
+  return client;
 }
 
 export const coreApi = createCoreApiClient();
