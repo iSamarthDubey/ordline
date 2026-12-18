@@ -68,3 +68,46 @@ def test_parse_and_verify_gst_invoice_text_enforces_math_and_gstin() -> None:
         parse_and_verify_gst_invoice_text(
             bad_total, recipient_gstin=recipient, return_period="2026-04"
         )
+
+
+def test_extract_pdf_image_ocr_fallback_and_masking() -> None:
+    import io
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from src.core.ai_client import get_ai_client
+    from src.main import app
+    from src.modules.ingestion.parsers import is_image_upload, render_document_to_data_uris
+
+    assert is_image_upload("bill.jpg", "image/jpeg") is True
+    assert is_image_upload("stmt.pdf", "application/pdf") is False
+
+    img_buf = io.BytesIO()
+    Image.new("RGB", (32, 32), color="white").save(img_buf, format="PNG")
+    uris = render_document_to_data_uris(
+        img_buf.getvalue(), filename="bill.png", content_type="image/png"
+    )
+    assert len(uris) == 1
+    assert uris[0].startswith("data:image/png;base64,")
+
+    class _StubAiClient:
+        async def ocr_images(self, *, images: list[str], document_hint: str = "invoice") -> str:
+            assert len(images) == 1
+            assert document_hint == "invoice"
+            return "PAN ABCDE1234F Invoice INV-77 Total 1180.00"
+
+    app.dependency_overrides[get_ai_client] = lambda: _StubAiClient()
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/v1/ingestion/extract-pdf",
+            files={"file": ("bill.png", img_buf.getvalue(), "image/png")},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["filename"] == "bill.png"
+        assert "ABCDE1234F" not in data["masked_text"]
+        assert "INV-77" in data["masked_text"]
+    finally:
+        app.dependency_overrides.clear()

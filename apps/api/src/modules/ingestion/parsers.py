@@ -1,5 +1,6 @@
 """Deterministic document parsers (CSV bank statements, GST invoice text) + PII masking."""
 
+import base64
 import csv
 import io
 import json
@@ -52,6 +53,68 @@ class PdfPlumberExtractor:
         if not combined:
             raise PdfExtractionError("PDF contains no selectable text; Vision OCR fallback needed.")
         return combined
+
+
+def is_image_upload(filename: str, content_type: str | None) -> bool:
+    """Return True when the uploaded file is an image rather than a PDF."""
+    ctype = (content_type or "").lower()
+    if ctype.startswith("image/"):
+        return True
+    return filename.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+
+
+def render_document_to_data_uris(
+    file_bytes: bytes,
+    *,
+    filename: str,
+    content_type: str | None,
+    max_pages: int = 5,
+) -> list[str]:
+    """Render an uploaded image or scanned PDF (first N pages) into PNG base64 data URIs."""
+    if not file_bytes:
+        raise PdfExtractionError("Uploaded file is empty.")
+    try:
+        from PIL import Image
+    except ImportError as err:
+        raise PdfExtractionError("Pillow is required for image rendering.") from err
+
+    if is_image_upload(filename, content_type):
+        try:
+            with Image.open(io.BytesIO(file_bytes)) as img:
+                rgb = img.convert("RGB")
+                rgb.thumbnail((1600, 1600))
+                buf = io.BytesIO()
+                rgb.save(buf, format="PNG")
+        except Exception as exc:
+            raise PdfExtractionError(f"Invalid image upload ({type(exc).__name__}).") from exc
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return [f"data:image/png;base64,{b64}"]
+
+    try:
+        import pypdfium2 as pdfium
+    except ImportError as err:
+        raise PdfExtractionError("pypdfium2 is required to render scanned PDFs.") from err
+
+    try:
+        doc = pdfium.PdfDocument(file_bytes)
+        uris: list[str] = []
+        for idx in range(min(len(doc), max_pages)):
+            page = doc[idx]
+            bitmap = page.render(scale=2.0)
+            pil_img = bitmap.to_pil()
+            pil_img.thumbnail((1600, 1600))
+            buf = io.BytesIO()
+            pil_img.save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            uris.append(f"data:image/png;base64,{b64}")
+    except Exception as exc:
+        raise PdfExtractionError(
+            f"Unable to render scanned PDF ({type(exc).__name__})."
+        ) from exc
+
+    if not uris:
+        raise PdfExtractionError("Uploaded PDF has 0 pages.")
+    return uris
 
 
 def mask_sensitive_identifiers(text: str) -> str:

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.ai_client import AiServiceClient, get_ai_client
 from src.core.db import get_db
 from src.modules.clients.api import ClientService
 from src.modules.ingestion.engine import (
@@ -20,10 +21,12 @@ from src.modules.ingestion.models import DocumentRecord
 from src.modules.ingestion.parsers import (
     PdfExtractionError,
     PdfPlumberExtractor,
+    is_image_upload,
     mask_sensitive_identifiers,
     parse_and_verify_gst_invoice_text,
     parse_bank_statement_csv,
     parse_gstr2b_json,
+    render_document_to_data_uris,
 )
 from src.modules.reconcile.engine import GSTIN, GSTInvoiceRecord, ReturnPeriod
 
@@ -249,17 +252,35 @@ async def list_documents(
 @router.post("/extract-pdf", response_model=ExtractPdfResponse)
 async def extract_pdf_text(
     file: Annotated[UploadFile, File()],
+    ai_client: Annotated[AiServiceClient, Depends(get_ai_client)],
     password: Annotated[str | None, Form()] = None,
 ) -> ExtractPdfResponse:
-    """Extract selectable text from an uploaded PDF (supports password-protected bank PDFs)."""
+    """Extract text from digital PDFs, or fall back to Vision OCR for scanned PDFs/images."""
     content = await file.read(10_000_001)
     if len(content) > 10_000_000:
-        raise HTTPException(status_code=413, detail="PDF exceeds 10 MB upload limit.")
-    try:
-        text = PdfPlumberExtractor().extract_text(content, password=password)
-    except PdfExtractionError as err:
-        raise HTTPException(status_code=422, detail=str(err)) from err
+        raise HTTPException(status_code=413, detail="File exceeds 10 MB upload limit.")
+
+    filename = file.filename or "document.pdf"
+    text = ""
+    if not is_image_upload(filename, file.content_type):
+        try:
+            text = PdfPlumberExtractor().extract_text(content, password=password)
+        except PdfExtractionError as err:
+            if "no selectable text" not in str(err).lower():
+                raise HTTPException(status_code=422, detail=str(err)) from err
+
+    if not text:
+        try:
+            page_uris = render_document_to_data_uris(
+                content, filename=filename, content_type=file.content_type
+            )
+            text = await ai_client.ocr_images(images=page_uris, document_hint="invoice")
+        except (PdfExtractionError, ValueError) as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
+        except Exception as err:
+            raise HTTPException(status_code=502, detail=f"Vision OCR failed: {err}") from err
+
     return ExtractPdfResponse(
-        filename=file.filename or "document.pdf",
+        filename=filename,
         masked_text=mask_sensitive_identifiers(text),
     )

@@ -104,6 +104,33 @@ class AiServiceClient:
             logger.warning("AI feedback sync skipped (%s): %s", type(exc).__name__, exc)
             return False
 
+    async def ocr_images(
+        self,
+        *,
+        images: list[str],
+        document_hint: str = "invoice",
+    ) -> str:
+        """Send rendered PDF page images or invoice photos to `apps/ai` Vision OCR."""
+        payload = {"images": images, "document_hint": document_hint}
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=max(self.timeout, 45.0),
+            transport=self._transport,
+        ) as client:
+            resp = await client.post(
+                "/api/v1/agents/ocr-images",
+                json=payload,
+                headers=self._llm_headers,
+            )
+            if resp.status_code >= 400:
+                detail = ""
+                try:
+                    detail = str(resp.json().get("detail") or "")
+                except Exception:  # noqa: BLE001
+                    detail = resp.text
+                raise ValueError(detail or f"Vision OCR failed ({resp.status_code}).")
+            return str(resp.json().get("extracted_text") or "").strip()
+
 
 _FORWARDED_LLM_HEADERS = ("X-LLM-API-Key", "X-LLM-Base-URL", "X-LLM-Model")
 
