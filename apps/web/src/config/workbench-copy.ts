@@ -365,4 +365,5 @@ export const workbenchCopy = {
   copilotThinking: "Analyzing statutory evidence...",
   copilotNewChatAction: "New Chat",
   copilotHistoryAction: "History",
+  copilotSourcesLabel: "Sources",
 } as const;

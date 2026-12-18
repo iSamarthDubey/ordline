@@ -1,10 +1,10 @@
 "use client";
 
 import { BookOpen, History, Plus, Scale, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { workbenchCopy } from "@/config/workbench-copy";
-import { Badge, IconButton, Stack, Text } from "@/design-system";
+import { Badge, Button, Card, CodeBadge, HStack, IconButton, Stack, Text } from "@/design-system";
 import {
   AssistantPanel,
   ChatComposer,
@@ -14,7 +14,7 @@ import {
   ConversationList,
   type ChatSuggestion,
 } from "@/design-system/patterns/chat";
-import { askCopilotRag } from "@/modules/workbench/api";
+import { streamCopilotRag, type RagCandidate } from "@/modules/workbench/api";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
 
 type Message = {
@@ -24,6 +24,7 @@ type Message = {
   content: string;
   score?: number;
   groundedViaLlm?: boolean;
+  candidates?: RagCandidate[];
 };
 
 type CopilotThread = {
@@ -87,7 +88,11 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [expandedCitation, setExpandedCitation] = useState<{ msgId: string; index: number } | null>(
+    null,
+  );
   const [store, setStore] = useState<CopilotStore>(() => readCopilotStore());
+  const abortRef = useRef<AbortController | null>(null);
 
   const activeThread = store.threads.find((t) => t.id === store.activeThreadId) ?? null;
   const messages = activeThread?.messages ?? [];
@@ -97,14 +102,47 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
     writeCopilotStore(next);
   };
 
+  const patchAssistantMessage = (
+    threadId: string,
+    assistantId: string,
+    updater: (msg: Message) => Message,
+  ) => {
+    setStore((prev) => {
+      const next: CopilotStore = {
+        ...prev,
+        threads: prev.threads.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                updatedAt: new Date().toISOString(),
+                messages: t.messages.map((m) => (m.id === assistantId ? updater(m) : m)),
+              }
+            : t,
+        ),
+      };
+      writeCopilotStore(next);
+      return next;
+    });
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
+  };
+
   const handleNewChat = () => {
+    handleStop();
     setShowHistory(false);
+    setExpandedCitation(null);
     setInput("");
     commitStore({ ...store, activeThreadId: null });
   };
 
   const handleSelectThread = (id: string) => {
+    handleStop();
     setShowHistory(false);
+    setExpandedCitation(null);
     commitStore({ ...store, activeThreadId: id });
   };
 
@@ -116,6 +154,7 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
   };
 
   const handleClearHistory = () => {
+    handleStop();
     commitStore({ activeThreadId: null, threads: [] });
   };
 
@@ -132,61 +171,75 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
       timestamp: now,
       content: query,
     };
+    const assistantId = `a-${crypto.randomUUID()}`;
+    const placeholderMsg: Message = {
+      id: assistantId,
+      role: "assistant",
+      timestamp: now,
+      content: "",
+    };
 
     const threadId = activeThread?.id ?? `t-${crypto.randomUUID()}`;
     const priorMessages = activeThread?.messages ?? [];
-    const history = priorMessages.slice(-6).map((m) => ({ role: m.role, content: m.content }));
+    const history = priorMessages
+      .filter((m) => m.content.trim())
+      .slice(-6)
+      .map((m) => ({ role: m.role, content: m.content }));
     const updatedWithUser: CopilotThread = {
       id: threadId,
       title: activeThread?.title || makeTitle(query),
       updatedAt: now,
       clientId: activeClientId ?? null,
-      messages: [...priorMessages, userMsg],
+      messages: [...priorMessages, userMsg, placeholderMsg],
     };
     const nextThreads = [
       updatedWithUser,
       ...store.threads.filter((t) => t.id !== threadId),
     ].slice(0, 30);
     commitStore({ activeThreadId: threadId, threads: nextThreads });
+
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
 
     try {
-      const result = await askCopilotRag(query, activeClientId, history);
-      const assistantMsg: Message = {
-        id: `a-${crypto.randomUUID()}`,
-        role: "assistant",
-        timestamp: new Date().toISOString(),
-        content: result.answer || workbenchCopy.copilotNoEvidence,
-        score: result.search.max_score,
-        groundedViaLlm: result.grounded_via_llm,
-      };
-      const latest = readCopilotStore();
-      commitStore({
-        activeThreadId: threadId,
-        threads: latest.threads.map((t) =>
-          t.id === threadId
-            ? { ...t, updatedAt: assistantMsg.timestamp, messages: [...t.messages, assistantMsg] }
-            : t,
-        ),
-      });
+      await streamCopilotRag(
+        query,
+        activeClientId,
+        history,
+        {
+          onEvidence: (search) => {
+            patchAssistantMessage(threadId, assistantId, (msg) => ({
+              ...msg,
+              score: search.max_score,
+              candidates: search.candidates,
+            }));
+          },
+          onDelta: (token) => {
+            patchAssistantMessage(threadId, assistantId, (msg) => ({
+              ...msg,
+              content: msg.content + token,
+            }));
+          },
+          onDone: (groundedViaLlm) => {
+            patchAssistantMessage(threadId, assistantId, (msg) => ({
+              ...msg,
+              groundedViaLlm,
+              content: msg.content || workbenchCopy.copilotNoEvidence,
+            }));
+          },
+        },
+        controller.signal,
+      );
     } catch (error) {
-      const msg = error instanceof Error ? error.message : workbenchCopy.copilotUnavailable;
-      const errMsg: Message = {
-        id: `e-${crypto.randomUUID()}`,
-        role: "assistant",
-        timestamp: new Date().toISOString(),
-        content: msg,
-      };
-      const latest = readCopilotStore();
-      commitStore({
-        activeThreadId: threadId,
-        threads: latest.threads.map((t) =>
-          t.id === threadId
-            ? { ...t, updatedAt: errMsg.timestamp, messages: [...t.messages, errMsg] }
-            : t,
-        ),
-      });
+      if (controller.signal.aborted) return;
+      const errText = error instanceof Error ? error.message : workbenchCopy.copilotUnavailable;
+      patchAssistantMessage(threadId, assistantId, (msg) => ({
+        ...msg,
+        content: msg.content || errText,
+      }));
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
     }
   };
@@ -241,29 +294,80 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
               />
             ) : (
               <Stack gap={3}>
-                {messages.map((msg) => (
-                  <ChatMessage
-                    key={msg.id}
-                    role={msg.role}
-                    timestamp={msg.timestamp}
-                    actions={
-                      msg.score !== undefined ? (
-                        <Badge variant={msg.score >= 0.7 ? "success" : "warning"}>
-                          {`${msg.groundedViaLlm ? workbenchCopy.copilotGroundedBadge : workbenchCopy.copilotEvidenceBadge} · ${msg.score.toFixed(2)}`}
-                        </Badge>
-                      ) : undefined
-                    }
-                  >
-                    <MarkdownRenderer content={msg.content} />
-                  </ChatMessage>
-                ))}
-                {busy && (
-                  <ChatMessage role="assistant" timestamp={new Date().toISOString()}>
-                    <Text variant="bodySm" tone="muted">
-                      {workbenchCopy.copilotThinking}
-                    </Text>
-                  </ChatMessage>
-                )}
+                {messages.map((msg) => {
+                  const candidates = msg.candidates ?? [];
+                  const activeCite =
+                    expandedCitation?.msgId === msg.id
+                      ? candidates[expandedCitation.index]
+                      : undefined;
+                  return (
+                    <ChatMessage
+                      key={msg.id}
+                      role={msg.role}
+                      timestamp={msg.timestamp}
+                      actions={
+                        msg.score !== undefined ? (
+                          <Badge variant={msg.score >= 0.7 ? "success" : "warning"}>
+                            {`${msg.groundedViaLlm ? workbenchCopy.copilotGroundedBadge : workbenchCopy.copilotEvidenceBadge} · ${msg.score.toFixed(2)}`}
+                          </Badge>
+                        ) : undefined
+                      }
+                    >
+                      {msg.content ? (
+                        <MarkdownRenderer content={msg.content} />
+                      ) : (
+                        <Text variant="bodySm" tone="muted">
+                          {workbenchCopy.copilotThinking}
+                        </Text>
+                      )}
+                      {candidates.length > 0 && (
+                        <Stack gap={2}>
+                          <HStack gap={1} wrap align="center">
+                            <Text variant="caption" tone="muted">
+                              {`${workbenchCopy.copilotSourcesLabel}:`}
+                            </Text>
+                            {candidates.map((cand, idx) => {
+                              const isOpen =
+                                expandedCitation?.msgId === msg.id &&
+                                expandedCitation.index === idx;
+                              const label = cand.source_name.split("/").slice(-2, -1)[0] || cand.source_name;
+                              return (
+                                <Button
+                                  key={`${msg.id}-src-${cand.chunk_id}`}
+                                  type="button"
+                                  size="sm"
+                                  variant={isOpen ? "primary" : "secondary"}
+                                  onClick={() =>
+                                    setExpandedCitation(
+                                      isOpen ? null : { msgId: msg.id, index: idx },
+                                    )
+                                  }
+                                >
+                                  {`[${idx + 1}] ${label}`}
+                                </Button>
+                              );
+                            })}
+                          </HStack>
+                          {activeCite && (
+                            <Card>
+                              <Stack gap={1}>
+                                <HStack justify="between" align="center" gap={2} wrap>
+                                  <CodeBadge>{activeCite.source_name}</CodeBadge>
+                                  <Badge variant="neutral">
+                                    {(activeCite.rerank_score ?? activeCite.rrf_score).toFixed(2)}
+                                  </Badge>
+                                </HStack>
+                                <Text variant="caption" tone="muted">
+                                  {activeCite.content}
+                                </Text>
+                              </Stack>
+                            </Card>
+                          )}
+                        </Stack>
+                      )}
+                    </ChatMessage>
+                  );
+                })}
               </Stack>
             )}
           </ChatTranscript>
@@ -271,7 +375,7 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
             value={input}
             onChange={setInput}
             onSend={() => void handleSend()}
-            onStop={() => setBusy(false)}
+            onStop={handleStop}
             busy={busy}
             placeholder={workbenchCopy.copilotPlaceholder}
           />

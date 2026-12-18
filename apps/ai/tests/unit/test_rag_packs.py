@@ -295,5 +295,14 @@ def test_rag_ask_conversational_without_candidates(monkeypatch: pytest.MonkeyPat
         assert data["grounded_via_llm"] is True
         assert data["answer"] == "I can help with India GST & TDS."
         assert len(captured_payload["messages"]) == 3  # type: ignore[arg-type]
+
+        stream_resp = client.post(
+            "/api/v1/rag/ask/stream",
+            json={"query": "what do you know?"},
+        )
+        assert stream_resp.status_code == 200
+        assert "event: evidence" in stream_resp.text
+        assert "event: delta" in stream_resp.text
+        assert "event: done" in stream_resp.text
     finally:
         app.dependency_overrides.clear()

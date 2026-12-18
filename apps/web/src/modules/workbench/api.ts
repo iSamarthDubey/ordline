@@ -212,6 +212,80 @@ export async function askCopilotRag(
   );
 }
 
+export type RagCandidate = RagSearchResult["candidates"][number];
+
+export async function streamCopilotRag(
+  query: string,
+  clientId: number | null | undefined,
+  history: Array<{ role: "user" | "assistant"; content: string }>,
+  callbacks: {
+    onEvidence: (search: RagSearchResult) => void;
+    onDelta: (token: string) => void;
+    onDone: (groundedViaLlm: boolean) => void;
+  },
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch("/api/ai/api/v1/rag/ask/stream", {
+    method: "POST",
+    credentials: "same-origin",
+    signal,
+    headers: {
+      "Content-Type": "application/json",
+      ...getByokHeaders(),
+    },
+    body: JSON.stringify({
+      query,
+      client_id: clientId ?? null,
+      scopes: clientId ? ["client_memory", "statutory_law"] : ["statutory_law"],
+      top_k: 5,
+      candidate_pool: 20,
+      history: history.slice(-6),
+    }),
+  });
+  if (!response.ok || !response.body) {
+    const errBody = await response.json().catch(() => null);
+    const detail =
+      errBody && typeof errBody.detail === "string" ? errBody.detail : `HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const dispatchBlock = (block: string) => {
+    let eventName = "message";
+    const dataLines: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    const payload = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+    if (eventName === "evidence") {
+      callbacks.onEvidence(payload as unknown as RagSearchResult);
+    } else if (eventName === "delta" && typeof payload.token === "string") {
+      callbacks.onDelta(payload.token);
+    } else if (eventName === "done") {
+      callbacks.onDone(Boolean(payload.grounded_via_llm));
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary).trim();
+      buffer = buffer.slice(boundary + 2);
+      if (block) dispatchBlock(block);
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+  if (buffer.trim()) dispatchBlock(buffer.trim());
+}
+
 export async function listMappingRules(clientId: number): Promise<MappingRuleResponse[]> {
   return unwrapApi(
     coreApi.GET("/api/v1/clients/{client_id}/rules", {

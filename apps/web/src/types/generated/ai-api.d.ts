@@ -92,6 +92,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rag/ask/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Rag Stream
+         * @description Stream Hybrid RAG evidence followed by token-by-token SSE deltas.
+         */
+        post: operations["ask_rag_stream_api_v1_rag_ask_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rag/packs/status": {
         parameters: {
             query?: never;
@@ -682,6 +702,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RagAskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_rag_stream_api_v1_rag_ask_stream_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+                "x-llm-model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RagAskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

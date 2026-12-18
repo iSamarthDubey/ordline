@@ -1,10 +1,13 @@
 """Thin HTTP interface for the 7-stage Hybrid RAG pipeline."""
 
+import json
 import logging
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -172,6 +175,67 @@ async def search_rag(
         raise HTTPException(status_code=422, detail=str(err)) from err
 
 
+async def _build_ask_messages(
+    db: AsyncSession,
+    body: RagAskRequest,
+    search_result: RagSearchResult,
+) -> list[dict[str, str]]:
+    if search_result.candidates:
+        evidence_block = "\n\n".join(
+            f"[{idx + 1}] {c.source_name} ({c.scope}): {c.content}"
+            for idx, c in enumerate(search_result.candidates)
+        )
+        system_prompt = (
+            "You are Ordline AI, a Chartered Accountant compliance assistant. "
+            "Answer clearly in plain human-readable prose using the numbered "
+            "statutory/client evidence below and cite [1], [2]. Do not copy raw "
+            "internal snake_case tags (like motor_vehicle) and keep any table compact."
+        )
+        user_prompt = f"Question: {body.query}\n\nEvidence:\n{evidence_block}"
+    else:
+        acts_stmt = (
+            select(RagKnowledgeChunk.metadata_json["act"].astext)
+            .where(
+                RagKnowledgeChunk.scope == "statutory_law",
+                RagKnowledgeChunk.is_active.is_(True),
+            )
+            .distinct()
+        )
+        installed_acts = sorted(
+            {str(a) for a in (await db.execute(acts_stmt)).scalars().all() if a}
+        )
+        acts_summary = ", ".join(installed_acts) if installed_acts else "none synced yet"
+        system_prompt = (
+            "You are Ordline AI, a Chartered Accountant compliance assistant for Indian "
+            "GST, TDS, Income Tax (Form 3CD/AIS), and Tally accounting. "
+            f"Installed knowledge bases: {acts_summary}. "
+            "For general or meta questions, answer helpfully and concisely without "
+            "inventing statutory section numbers not in evidence."
+        )
+        user_prompt = body.query
+
+    messages_payload = [{"role": "system", "content": system_prompt}]
+    for turn in body.history[-6:]:
+        messages_payload.append({"role": turn.role, "content": turn.content})
+    messages_payload.append({"role": "user", "content": user_prompt})
+    return messages_payload
+
+
+def _format_evidence_fallback(search_result: RagSearchResult) -> str:
+    if not search_result.candidates:
+        return "No matching statutory provisions or client memory records found for this query."
+    fallback_lines = [
+        f"{idx + 1}. **{c.source_name}** (`{c.scope}`)\n{c.content}"
+        for idx, c in enumerate(search_result.candidates)
+    ]
+    return "\n\n".join(fallback_lines)
+
+
+def _sse_event(event: str, data: object) -> str:
+    payload = data if isinstance(data, str) else json.dumps(data)
+    return f"event: {event}\ndata: {payload}\n\n"
+
+
 @router.post("/ask", response_model=RagAskResponse)
 async def ask_rag(
     body: RagAskRequest,
@@ -200,50 +264,11 @@ async def ask_rag(
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
 
-    evidence_block = "\n\n".join(
-        f"[{idx + 1}] {c.source_name} ({c.scope}): {c.content}"
-        for idx, c in enumerate(search_result.candidates)
-    )
-
     if llm.enabled:
         try:
+            messages_payload = await _build_ask_messages(db, body, search_result)
             url = f"{llm.base_url.rstrip('/')}/chat/completions"
             headers = {"Authorization": f"Bearer {llm.api_key}"} if llm.api_key else {}
-            if search_result.candidates:
-                system_prompt = (
-                    "You are Ordline AI, a Chartered Accountant compliance assistant. "
-                    "Answer clearly in plain human-readable prose using the numbered "
-                    "statutory/client evidence below and cite [1], [2]. Do not copy raw "
-                    "internal snake_case tags (like motor_vehicle) and keep any table compact."
-                )
-                user_prompt = f"Question: {body.query}\n\nEvidence:\n{evidence_block}"
-            else:
-                acts_stmt = (
-                    select(RagKnowledgeChunk.metadata_json["act"].astext)
-                    .where(
-                        RagKnowledgeChunk.scope == "statutory_law",
-                        RagKnowledgeChunk.is_active.is_(True),
-                    )
-                    .distinct()
-                )
-                installed_acts = sorted(
-                    {str(a) for a in (await db.execute(acts_stmt)).scalars().all() if a}
-                )
-                acts_summary = ", ".join(installed_acts) if installed_acts else "none synced yet"
-                system_prompt = (
-                    "You are Ordline AI, a Chartered Accountant compliance assistant for Indian "
-                    "GST, TDS, Income Tax (Form 3CD/AIS), and Tally accounting. "
-                    f"Installed knowledge bases: {acts_summary}. "
-                    "For general or meta questions, answer helpfully and concisely without "
-                    "inventing statutory section numbers not in evidence."
-                )
-                user_prompt = body.query
-
-            messages_payload = [{"role": "system", "content": system_prompt}]
-            for turn in body.history[-6:]:
-                messages_payload.append({"role": turn.role, "content": turn.content})
-            messages_payload.append({"role": "user", "content": user_prompt})
-
             async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
                 resp = await client.post(
                     url,
@@ -269,23 +294,98 @@ async def ask_rag(
                 type(exc).__name__,
             )
 
-    if not search_result.candidates:
-        return RagAskResponse(
-            answer=(
-                "No matching statutory provisions or client memory records found for this query."
-            ),
-            grounded_via_llm=False,
-            search=search_result,
-        )
-
-    fallback_lines = [
-        f"{idx + 1}. **{c.source_name}** (`{c.scope}`)\n{c.content}"
-        for idx, c in enumerate(search_result.candidates)
-    ]
     return RagAskResponse(
-        answer="\n\n".join(fallback_lines),
+        answer=_format_evidence_fallback(search_result),
         grounded_via_llm=False,
         search=search_result,
+    )
+
+
+@router.post("/ask/stream")
+async def ask_rag_stream(
+    body: RagAskRequest,
+    service: Annotated[HybridRagService, Depends(_rag_service)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_llm_api_key: Annotated[str | None, Header()] = None,
+    x_llm_base_url: Annotated[str | None, Header()] = None,
+    x_llm_model: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """Stream Hybrid RAG evidence followed by token-by-token SSE deltas."""
+    try:
+        llm = resolve_llm_config(
+            settings,
+            api_key_override=x_llm_api_key,
+            base_url_override=x_llm_base_url,
+            model_override=x_llm_model,
+        )
+        search_result = await service.search(
+            body.query,
+            client_id=body.client_id,
+            scopes=body.scopes,
+            top_k=body.top_k,
+            candidate_pool=body.candidate_pool,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+    messages_payload = await _build_ask_messages(db, body, search_result) if llm.enabled else []
+
+    async def _event_stream() -> AsyncIterator[str]:
+        yield _sse_event("evidence", search_result.model_dump(mode="json"))
+
+        emitted_tokens = False
+        if llm.enabled:
+            url = f"{llm.base_url.rstrip('/')}/chat/completions"
+            headers = {"Authorization": f"Bearer {llm.api_key}"} if llm.api_key else {}
+            try:
+                async with httpx.AsyncClient(
+                    timeout=max(settings.LLM_TIMEOUT_SECONDS, 45.0)
+                ) as client:
+                    async with client.stream(
+                        "POST",
+                        url,
+                        headers=headers,
+                        json={
+                            "model": llm.model,
+                            "temperature": settings.LLM_TEMPERATURE,
+                            "stream": True,
+                            "messages": messages_payload,
+                        },
+                    ) as resp:
+                        resp.raise_for_status()
+                        async for line in resp.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            raw = line[5:].strip()
+                            if not raw or raw == "[DONE]":
+                                continue
+                            chunk = json.loads(raw)
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = choices[0].get("delta") or {}
+                            token = delta.get("content")
+                            if isinstance(token, str) and token:
+                                emitted_tokens = True
+                                yield _sse_event("delta", {"token": token})
+                if emitted_tokens:
+                    yield _sse_event("done", {"grounded_via_llm": True})
+                    return
+            except Exception as exc:
+                logger.warning(
+                    "RAG /ask/stream LLM synthesis failed (%s); streaming fallback evidence.",
+                    type(exc).__name__,
+                )
+
+        if not emitted_tokens:
+            yield _sse_event("delta", {"token": _format_evidence_fallback(search_result)})
+        yield _sse_event("done", {"grounded_via_llm": False})
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
