@@ -1,4 +1,4 @@
-"""Create core CA client, ledger, mapping rule, document vault, and draft voucher tables."""
+"""Create core client, ledger, mapping rule, document vault, and draft voucher tables."""
 
 from collections.abc import Sequence
 
@@ -7,7 +7,7 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0001_ca_core_tables"
+revision: str = "0001_core_tables"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -15,7 +15,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.create_table(
-        "ca_clients",
+        "clients",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("name", sa.String(length=200), nullable=False),
         sa.Column("pan", sa.String(length=10), nullable=True),
@@ -28,15 +28,15 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("length(btrim(name)) > 0", name="ck_ca_client_name"),
+        sa.CheckConstraint("length(btrim(name)) > 0", name="ck_client_name"),
         sa.CheckConstraint(
-            "length(btrim(tally_company_name)) > 0", name="ck_ca_client_tally_company"
+            "length(btrim(tally_company_name)) > 0", name="ck_client_tally_company"
         ),
         sa.PrimaryKeyConstraint("id"),
     )
 
     op.create_table(
-        "ca_client_tally_ledgers",
+        "client_ledgers",
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("client_id", sa.Integer(), nullable=False),
         sa.Column("ledger_name", sa.String(length=200), nullable=False),
@@ -49,14 +49,14 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(["client_id"], ["ca_clients.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["client_id"], ["clients.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("client_id", "ledger_name", name="uq_client_tally_ledger"),
+        sa.UniqueConstraint("client_id", "ledger_name", name="uq_client_ledger"),
     )
-    op.create_index("ix_client_tally_ledgers_client", "ca_client_tally_ledgers", ["client_id"])
+    op.create_index("ix_client_ledgers_client", "client_ledgers", ["client_id"])
 
     op.create_table(
-        "ca_mapping_rules",
+        "mapping_rules",
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("client_id", sa.Integer(), nullable=False),
         sa.Column("match_token", sa.String(length=160), nullable=False),
@@ -71,14 +71,14 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(["client_id"], ["ca_clients.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["client_id"], ["clients.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("client_id", "match_token", name="uq_client_mapping_token"),
     )
-    op.create_index("ix_client_mapping_rules_client", "ca_mapping_rules", ["client_id"])
+    op.create_index("ix_mapping_rules_client", "mapping_rules", ["client_id"])
 
     op.create_table(
-        "ca_documents",
+        "documents",
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("client_id", sa.Integer(), nullable=False),
         sa.Column("doc_type", sa.String(length=40), nullable=False),
@@ -94,14 +94,14 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(["client_id"], ["ca_clients.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["client_id"], ["clients.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("client_id", "sha256", name="uq_ca_document_client_sha256"),
+        sa.UniqueConstraint("client_id", "sha256", name="uq_document_client_sha256"),
     )
-    op.create_index("ix_ca_documents_client_type", "ca_documents", ["client_id", "doc_type"])
+    op.create_index("ix_documents_client_type", "documents", ["client_id", "doc_type"])
 
     op.create_table(
-        "ca_draft_vouchers",
+        "draft_vouchers",
         sa.Column("id", sa.BigInteger(), autoincrement=True, nullable=False),
         sa.Column("client_id", sa.Integer(), nullable=False),
         sa.Column("document_id", sa.BigInteger(), nullable=True),
@@ -127,24 +127,24 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "status IN ('draft', 'queued_for_tally', 'synced_to_tally', 'sync_failed', 'rejected')",
-            name="ck_ca_draft_voucher_status",
+            name="ck_draft_voucher_status",
         ),
-        sa.CheckConstraint("confidence >= 0.0 AND confidence <= 1.0", name="ck_ca_voucher_conf"),
-        sa.ForeignKeyConstraint(["client_id"], ["ca_clients.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["document_id"], ["ca_documents.id"], ondelete="SET NULL"),
+        sa.CheckConstraint("confidence >= 0.0 AND confidence <= 1.0", name="ck_voucher_conf"),
+        sa.ForeignKeyConstraint(["client_id"], ["clients.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["document_id"], ["documents.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("guid"),
     )
-    op.create_index("ix_ca_vouchers_client_status", "ca_draft_vouchers", ["client_id", "status"])
+    op.create_index("ix_vouchers_client_status", "draft_vouchers", ["client_id", "status"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_ca_vouchers_client_status", table_name="ca_draft_vouchers")
-    op.drop_table("ca_draft_vouchers")
-    op.drop_index("ix_ca_documents_client_type", table_name="ca_documents")
-    op.drop_table("ca_documents")
-    op.drop_index("ix_client_mapping_rules_client", table_name="ca_mapping_rules")
-    op.drop_table("ca_mapping_rules")
-    op.drop_index("ix_client_tally_ledgers_client", table_name="ca_client_tally_ledgers")
-    op.drop_table("ca_client_tally_ledgers")
-    op.drop_table("ca_clients")
+    op.drop_index("ix_vouchers_client_status", table_name="draft_vouchers")
+    op.drop_table("draft_vouchers")
+    op.drop_index("ix_documents_client_type", table_name="documents")
+    op.drop_table("documents")
+    op.drop_index("ix_mapping_rules_client", table_name="mapping_rules")
+    op.drop_table("mapping_rules")
+    op.drop_index("ix_client_ledgers_client", table_name="client_ledgers")
+    op.drop_table("client_ledgers")
+    op.drop_table("clients")

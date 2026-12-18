@@ -22,11 +22,11 @@ from src.core.db import Base
 class DocumentRecord(Base):
     """Ingested client document (bank statement, invoice, GSTR-2B JSON) with SHA-256 dedup."""
 
-    __tablename__ = "ca_documents"
+    __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     client_id: Mapped[int] = mapped_column(
-        ForeignKey("ca_clients.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("clients.id", ondelete="CASCADE"), nullable=False
     )
     doc_type: Mapped[str] = mapped_column(String(40), nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -40,6 +40,6 @@ class DocumentRecord(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("client_id", "sha256", name="uq_ca_document_client_sha256"),
-        Index("ix_ca_documents_client_type", "client_id", "doc_type"),
+        UniqueConstraint("client_id", "sha256", name="uq_document_client_sha256"),
+        Index("ix_documents_client_type", "client_id", "doc_type"),
     )
