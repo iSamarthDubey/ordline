@@ -19,9 +19,9 @@ from src.core.db import Base
 
 
 class ClientWorkspace(Base):
-    """Accounting client workspace holding tax identifiers and Tally company binding."""
+    """Client workspace holding tax identifiers and accounting company binding."""
 
-    __tablename__ = "ca_clients"
+    __tablename__ = "clients"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -34,21 +34,21 @@ class ClientWorkspace(Base):
     )
 
     __table_args__ = (
-        CheckConstraint("length(btrim(name)) > 0", name="ck_ca_client_name"),
+        CheckConstraint("length(btrim(name)) > 0", name="ck_client_name"),
         CheckConstraint(
-            "length(btrim(tally_company_name)) > 0", name="ck_ca_client_tally_company"
+            "length(btrim(tally_company_name)) > 0", name="ck_client_tally_company"
         ),
     )
 
 
 class ClientTallyLedger(Base):
-    """Ledger masters pulled from the client's local TallyPrime instance."""
+    """Ledger masters pulled from the client's local accounting system."""
 
-    __tablename__ = "ca_client_tally_ledgers"
+    __tablename__ = "client_ledgers"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     client_id: Mapped[int] = mapped_column(
-        ForeignKey("ca_clients.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("clients.id", ondelete="CASCADE"), nullable=False
     )
     ledger_name: Mapped[str] = mapped_column(String(200), nullable=False)
     parent_group: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -59,19 +59,19 @@ class ClientTallyLedger(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("client_id", "ledger_name", name="uq_client_tally_ledger"),
-        Index("ix_client_tally_ledgers_client", "client_id"),
+        UniqueConstraint("client_id", "ledger_name", name="uq_client_ledger"),
+        Index("ix_client_ledgers_client", "client_id"),
     )
 
 
 class MappingRule(Base):
     """Tier-1 deterministic vendor/narration-to-ledger rule (zero LLM cost on match)."""
 
-    __tablename__ = "ca_mapping_rules"
+    __tablename__ = "mapping_rules"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     client_id: Mapped[int] = mapped_column(
-        ForeignKey("ca_clients.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("clients.id", ondelete="CASCADE"), nullable=False
     )
     match_token: Mapped[str] = mapped_column(String(160), nullable=False)
     ledger_name: Mapped[str] = mapped_column(String(200), nullable=False)

@@ -79,3 +79,12 @@ def test_confidence_gate_passes_high_rerank_scores() -> None:
     assert result.needs_human_review is False
     assert [c.chunk_id for c in result.candidates] == [1]
     assert result.max_score == 0.92
+
+
+def test_extract_tax_code_tokens_normalizes_indian_sections() -> None:
+    from src.modules.rag.engine import extract_tax_code_tokens
+
+    tokens = extract_tax_code_tokens(
+        "ITC blocked under Sec 17(5), MSME Sec 43B(h), and TDS 194-J or 115BAC"
+    )
+    assert tokens == "17_5 43b_h 194j 115bac"

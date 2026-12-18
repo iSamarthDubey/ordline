@@ -5,6 +5,7 @@ on:
     branches: [dev, main]
     paths:
       - "apps/api/**"
+      - "demo/gst-reconciliation/**"
       - "apps/web/scripts/generate-api.mjs"
       - "apps/web/scripts/openapi-options.mjs"
       - "apps/web/src/types/generated/api.d.ts"
@@ -13,6 +14,7 @@ on:
     branches: [dev, main]
     paths:
       - "apps/api/**"
+      - "demo/gst-reconciliation/**"
       - "apps/web/scripts/generate-api.mjs"
       - "apps/web/scripts/openapi-options.mjs"
       - "apps/web/src/types/generated/api.d.ts"

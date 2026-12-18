@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,11 +16,11 @@ from src.modules.rag.engine import (
     build_contextual_text,
     compute_chunk_digest,
     derive_scope_key,
+    extract_tax_code_tokens,
     normalize_bank_query,
     reciprocal_rank_fusion,
 )
 from src.modules.rag.models import RagKnowledgeChunk
-from src.modules.rag.packs import load_knowledge_pack
 from src.modules.rag.protocols import (
     EmbeddingProvider,
     RagCandidate,
@@ -42,6 +42,7 @@ class RagIngestSummary(BaseModel):
     submitted: int = Field(ge=0)
     unique_processed: int = Field(ge=0)
     scope_keys: tuple[str, ...]
+    deactivated: int = Field(default=0, ge=0)
 
 
 class PackSyncSummary(BaseModel):
@@ -66,27 +67,44 @@ class HybridRagService:
         reranker: Reranker,
         *,
         min_confidence: float = 0.35,
+        rerank_top_n: int = 15,
     ) -> None:
         self.db = db
         self.embedder = embedder
         self.reranker = reranker
         self.min_confidence = min_confidence
+        self.rerank_top_n = rerank_top_n
 
-    async def ingest(self, chunks: Sequence[RagChunkInput]) -> RagIngestSummary:
-        """Contextualize, deduplicate, embed, and atomically upsert chunks."""
+    async def ingest(
+        self,
+        chunks: Sequence[RagChunkInput],
+        *,
+        pack_version: str | None = None,
+        precomputed_vectors: Sequence[list[float]] | None = None,
+    ) -> RagIngestSummary:
+        """Contextualize, deduplicate, embed (unless precomputed), and atomically upsert chunks."""
         if not chunks:
             return RagIngestSummary(submitted=0, unique_processed=0, scope_keys=())
+        if precomputed_vectors is not None and len(precomputed_vectors) != len(chunks):
+            raise ValueError("precomputed_vectors length must match chunks length.")
 
-        deduped: dict[tuple[str, str], tuple[RagChunkInput, str, str, str]] = {}
-        for chunk in chunks:
+        deduped: dict[
+            tuple[str, str], tuple[RagChunkInput, str, str, str, list[float] | None]
+        ] = {}
+        for idx, chunk in enumerate(chunks):
             scope_key = derive_scope_key(chunk.scope, chunk.client_id)
             contextualized = build_contextual_text(chunk.context_header, chunk.content)
             digest = compute_chunk_digest(scope_key, contextualized)
-            deduped[(scope_key, digest)] = (chunk, scope_key, digest, contextualized)
+            vec = list(precomputed_vectors[idx]) if precomputed_vectors is not None else None
+            deduped[(scope_key, digest)] = (chunk, scope_key, digest, contextualized, vec)
 
         records = list(deduped.values())
-        vectors = await self.embedder.embed_documents([row[3] for row in records])
+        if precomputed_vectors is None:
+            vectors = await self.embedder.embed_documents([row[3] for row in records])
+        else:
+            vectors = [row[4] for row in records]  # type: ignore[misc]
 
+        model_name = str(getattr(self.embedder, "model_name", "unknown"))
         rows_to_upsert = [
             {
                 "scope": chunk.scope,
@@ -98,11 +116,15 @@ class HybridRagService:
                 "content": chunk.content,
                 "contextualized_text": contextualized,
                 "embedding": vector,
-                "search_tsv": func.to_tsvector("english", contextualized),
+                "embedding_model": model_name,
+                "pack_version": pack_version,
+                "search_tsv": func.to_tsvector("english", contextualized).op("||")(
+                    func.to_tsvector("simple", extract_tax_code_tokens(contextualized))
+                ),
                 "metadata_json": dict(chunk.metadata),
                 "is_active": True,
             }
-            for (chunk, scope_key, digest, contextualized), vector in zip(
+            for (chunk, scope_key, digest, contextualized, _), vector in zip(
                 records, vectors, strict=True
             )
         ]
@@ -116,6 +138,8 @@ class HybridRagService:
                 "content": stmt.excluded.content,
                 "contextualized_text": stmt.excluded.contextualized_text,
                 "embedding": stmt.excluded.embedding,
+                "embedding_model": stmt.excluded.embedding_model,
+                "pack_version": stmt.excluded.pack_version,
                 "search_tsv": stmt.excluded.search_tsv,
                 "metadata_json": stmt.excluded.metadata_json,
                 "is_active": True,
@@ -155,28 +179,19 @@ class HybridRagService:
 
     async def sync_knowledge_pack(self, pack_dir: Path) -> PackSyncSummary:
         """Upsert all chunks of a Knowledge Pack and soft-deprecate removed ones."""
-        loaded = load_knowledge_pack(pack_dir)
-        summary = await self.ingest(loaded.chunks)
-        deactivate_stmt = (
-            update(RagKnowledgeChunk)
-            .where(
-                RagKnowledgeChunk.scope == "statutory_law",
-                RagKnowledgeChunk.client_id.is_(None),
-                RagKnowledgeChunk.is_active.is_(True),
-                RagKnowledgeChunk.metadata_json["pack_id"].astext == loaded.manifest.pack_id,
-                RagKnowledgeChunk.content_sha256.notin_(loaded.active_digests),
-            )
-            .values(is_active=False)
+        from src.modules.rag.packs import KnowledgePackManifest, sync_pack_to_db
+
+        manifest = KnowledgePackManifest.model_validate_json(
+            (pack_dir / "manifest.json").read_text(encoding="utf-8")
         )
-        result = await self.db.execute(deactivate_stmt)
-        await self.db.commit()
-        deactivated = int(getattr(result, "rowcount", 0) or 0)
+        summary = await sync_pack_to_db(self, pack_dir=pack_dir)
+        skill_files = len(list(pack_dir.rglob("SKILL.md")))
         return PackSyncSummary(
-            pack_id=loaded.manifest.pack_id,
-            version=loaded.manifest.version,
-            skill_files=loaded.skill_files_count,
+            pack_id=manifest.pack_id,
+            version=manifest.version,
+            skill_files=skill_files,
             upserted=summary.unique_processed,
-            deactivated=deactivated,
+            deactivated=summary.deactivated,
         )
 
     def _build_scope_filter(self, scopes: Sequence[RagScope], client_id: int | None):
@@ -234,7 +249,10 @@ class HybridRagService:
                 "Dense embedding skipped (%s); falling back to BM25.", type(exc).__name__
             )
 
+        tax_tokens = extract_tax_code_tokens(raw_query)
         ts_query = func.websearch_to_tsquery("english", raw_query)
+        if tax_tokens:
+            ts_query = ts_query.op("||")(func.plainto_tsquery("simple", tax_tokens))
         keyword_rank = func.ts_rank_cd(RagKnowledgeChunk.search_tsv, ts_query)
         keyword_stmt = (
             select(RagKnowledgeChunk.id)
@@ -244,14 +262,16 @@ class HybridRagService:
         )
         keyword_ids = list((await self.db.scalars(keyword_stmt)).all())
 
-        fused = reciprocal_rank_fusion(vector_ids, keyword_ids, limit=20)
+        fused = reciprocal_rank_fusion(
+            vector_ids, keyword_ids, limit=max(top_k, candidate_pool)
+        )
         if not fused:
             return apply_confidence_gate(
                 (), normalized_query=normalized_query, min_score=self.min_confidence, top_k=top_k
             )
 
         rrf_scores = dict(fused)
-        ordered_ids = [chunk_id for chunk_id, _ in fused]
+        ordered_ids = [chunk_id for chunk_id, _ in fused[: self.rerank_top_n]]
         rows = (
             await self.db.scalars(
                 select(RagKnowledgeChunk).where(

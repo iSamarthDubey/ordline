@@ -11,6 +11,25 @@ _BANK_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 _MULTISPACE_RE = re.compile(r"\s+")
+_TAX_CODE_RE = re.compile(
+    r"\b(\d+[A-Za-z]{0,4})\s*\(\s*([A-Za-z0-9]+)\s*\)"
+    r"|\b(\d{2,3})[-\s]?([A-Za-z]{1,4})\b",
+)
+
+
+def extract_tax_code_tokens(text: str) -> str:
+    """Normalize Indian section codes (17(5)->17_5, 43B(h)->43b_h, 194-J->194j) for FTS."""
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for match in _TAX_CODE_RE.finditer(text):
+        if match.group(1) and match.group(2):
+            tok = f"{match.group(1).lower()}_{match.group(2).lower()}"
+        else:
+            tok = f"{match.group(3).lower()}{match.group(4).lower()}"
+        if tok not in seen:
+            seen.add(tok)
+            tokens.append(tok)
+    return " ".join(tokens)
 
 
 def derive_scope_key(scope: RagScope, client_id: int | None) -> str:

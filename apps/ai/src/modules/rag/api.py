@@ -1,5 +1,6 @@
 """Thin HTTP interface for the 7-stage Hybrid RAG pipeline."""
 
+import logging
 from typing import Annotated
 
 import httpx
@@ -11,10 +12,11 @@ from src.core.config import Settings, get_settings
 from src.core.db import get_db
 from src.modules.rag.chunker import chunk_markdown_document
 from src.modules.rag.protocols import RagChunkInput, RagScope, RagSearchResult
-from src.modules.rag.providers import build_rag_providers
+from src.modules.rag.providers import ProviderError, build_rag_providers
 from src.modules.rag.service import HybridRagService, RagIngestSummary
 
 router = APIRouter(prefix="/rag", tags=["Hybrid RAG"])
+logger = logging.getLogger(__name__)
 
 
 class _StrictDTO(BaseModel):
@@ -62,12 +64,16 @@ def _rag_service(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HybridRagService:
-    embedder, reranker = build_rag_providers(settings)
+    try:
+        embedder, reranker = build_rag_providers(settings)
+    except ProviderError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
     return HybridRagService(
         db,
         embedder,
         reranker,
         min_confidence=settings.RAG_MIN_CONFIDENCE,
+        rerank_top_n=settings.RERANKER_TOP_N,
     )
 
 
@@ -80,6 +86,8 @@ async def ingest_chunks(
         return await service.ingest(body.chunks)
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+    except ProviderError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
 
 
 @router.post("/ingest/markdown", response_model=RagIngestSummary)
@@ -97,6 +105,8 @@ async def ingest_statutory_markdown(
         return await service.ingest(chunks)
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+    except ProviderError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
 
 
 @router.post("/feedback/mapping", response_model=RagIngestSummary)
@@ -116,6 +126,8 @@ async def record_mapping_feedback(
         )
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+    except ProviderError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
 
 
 @router.post("/search", response_model=RagSearchResult)
@@ -170,13 +182,13 @@ async def ask_rag(
     if settings.LLM_API_KEY:
         try:
             url = f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions"
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
                 resp = await client.post(
                     url,
                     headers={"Authorization": f"Bearer {settings.LLM_API_KEY}"},
                     json={
                         "model": settings.LLM_MODEL,
-                        "temperature": 0.1,
+                        "temperature": settings.LLM_TEMPERATURE,
                         "messages": [
                             {
                                 "role": "system",
@@ -200,8 +212,11 @@ async def ask_rag(
                         grounded_via_llm=True,
                         search=search_result,
                     )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "RAG /ask LLM synthesis failed (%s); returning grounded evidence.",
+                type(exc).__name__,
+            )
 
     fallback_lines = [
         f"{idx + 1}. **{c.source_name}** (`{c.scope}`)\n{c.content}"

@@ -54,6 +54,8 @@ docker compose -f infra/docker-compose.yml --profile local-ai up -d --build
 
 The [contributor guide](CONTRIBUTING.md) covers local setup, verification, and pull requests. Coding agents start with [AGENTS.md](AGENTS.md). For vulnerabilities, see [Security reporting](SECURITY.md).
 
+Try the [GSTR-2B reconciliation demo](demo/gst-reconciliation/README.md) with a fictional purchase register, portal-shaped JSON, a supplier invoice, and an expected review workpaper.
+
 ## Deployment direction
 
 The current Compose stack is for local development and evaluation. The planned self-hosted product targets one operator on one device. Cloud Managed SaaS will support teams and requires authenticated tenant access, named reviewers, and operational controls before accepting real client data. Both use the same core accounting and review workflows.

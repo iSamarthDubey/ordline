@@ -1,0 +1,8 @@
+supplier_gstin,invoice_number,initial_status,revised_status,initial_books_tax,statement_tax,revised_books_tax,reviewer_follow_up
+27ZZZCM0000Z1ZE,MP-410,matched,matched,2160.00,2160.00,2160.00,Confirm that both invoice lines are included in the comparison.
+29ZZZCI0000Z1ZE,IN-204,matched,matched,4320.00,4320.00,4320.00,Amounts agree.
+27ZZZCC0000Z1ZO,CW-088,matched,matched,1530.00,1530.00,1530.00,Amounts agree.
+27ZZZCM0000Z1ZE,MP-438,matched,matched,630.00,630.00,630.00,Amounts agree.
+27ZZZCM0000Z1ZE,MP-452,amount_mismatch,matched,3420.00,3600.00,3600.00,Check MP-452.pdf against PUR-005. Confirm the corrected books extract.
+27ZZZCC0000Z1ZO,CW-091,missing_in_2b,missing_in_2b,900.00,0.00,900.00,Ask the supplier to confirm the document details and reporting period. Leave open.
+29ZZZCI0000Z1ZE,IN-219,missing_in_books,missing_in_books,0.00,1080.00,0.00,Request the supplier invoice and check the purchase voucher list. Leave open.

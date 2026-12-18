@@ -23,14 +23,14 @@ from src.core.db import Base
 class DraftVoucher(Base):
     """HITL-governed accounting voucher moving from draft -> queued_for_tally -> synced_to_tally."""
 
-    __tablename__ = "ca_draft_vouchers"
+    __tablename__ = "draft_vouchers"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     client_id: Mapped[int] = mapped_column(
-        ForeignKey("ca_clients.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("clients.id", ondelete="CASCADE"), nullable=False
     )
     document_id: Mapped[int | None] = mapped_column(
-        ForeignKey("ca_documents.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
     guid: Mapped[UUID] = mapped_column(Uuid, nullable=False, unique=True)
     voucher_date: Mapped[str] = mapped_column(String(8), nullable=False)
@@ -53,8 +53,8 @@ class DraftVoucher(Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('draft', 'queued_for_tally', 'synced_to_tally', 'sync_failed', 'rejected')",
-            name="ck_ca_draft_voucher_status",
+            name="ck_draft_voucher_status",
         ),
-        CheckConstraint("confidence >= 0.0 AND confidence <= 1.0", name="ck_ca_voucher_conf"),
-        Index("ix_ca_vouchers_client_status", "client_id", "status"),
+        CheckConstraint("confidence >= 0.0 AND confidence <= 1.0", name="ck_voucher_conf"),
+        Index("ix_vouchers_client_status", "client_id", "status"),
     )

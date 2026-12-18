@@ -18,6 +18,6 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """Yield an async database session per request."""
+    """Yield an async database session for AI & RAG persistence."""
     async with SessionLocal() as session:
         yield session
