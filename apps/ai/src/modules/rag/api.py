@@ -73,6 +73,7 @@ def _rag_service(
         embedder,
         reranker,
         min_confidence=settings.RAG_MIN_CONFIDENCE,
+        rerank_top_n=settings.RERANKER_TOP_N,
     )
 
 

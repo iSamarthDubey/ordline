@@ -299,6 +299,11 @@ export interface components {
             unique_processed: number;
             /** Scope Keys */
             scope_keys: string[];
+            /**
+             * Deactivated
+             * @default 0
+             */
+            deactivated?: number;
         };
         /** RagSearchRequest */
         RagSearchRequest: {

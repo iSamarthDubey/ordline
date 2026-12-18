@@ -895,10 +895,7 @@ export interface components {
         };
         /** Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post */
         Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: Blob;
             /** Password */
             password?: string | null;

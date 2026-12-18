@@ -16,6 +16,7 @@ from src.modules.rag.engine import (
     build_contextual_text,
     compute_chunk_digest,
     derive_scope_key,
+    extract_tax_code_tokens,
     normalize_bank_query,
     reciprocal_rank_fusion,
 )
@@ -66,11 +67,13 @@ class HybridRagService:
         reranker: Reranker,
         *,
         min_confidence: float = 0.35,
+        rerank_top_n: int = 15,
     ) -> None:
         self.db = db
         self.embedder = embedder
         self.reranker = reranker
         self.min_confidence = min_confidence
+        self.rerank_top_n = rerank_top_n
 
     async def ingest(
         self,
@@ -115,7 +118,9 @@ class HybridRagService:
                 "embedding": vector,
                 "embedding_model": model_name,
                 "pack_version": pack_version,
-                "search_tsv": func.to_tsvector("english", contextualized),
+                "search_tsv": func.to_tsvector("english", contextualized).op("||")(
+                    func.to_tsvector("simple", extract_tax_code_tokens(contextualized))
+                ),
                 "metadata_json": dict(chunk.metadata),
                 "is_active": True,
             }
@@ -244,7 +249,10 @@ class HybridRagService:
                 "Dense embedding skipped (%s); falling back to BM25.", type(exc).__name__
             )
 
+        tax_tokens = extract_tax_code_tokens(raw_query)
         ts_query = func.websearch_to_tsquery("english", raw_query)
+        if tax_tokens:
+            ts_query = ts_query.op("||")(func.plainto_tsquery("simple", tax_tokens))
         keyword_rank = func.ts_rank_cd(RagKnowledgeChunk.search_tsv, ts_query)
         keyword_stmt = (
             select(RagKnowledgeChunk.id)
@@ -263,7 +271,7 @@ class HybridRagService:
             )
 
         rrf_scores = dict(fused)
-        ordered_ids = [chunk_id for chunk_id, _ in fused]
+        ordered_ids = [chunk_id for chunk_id, _ in fused[: self.rerank_top_n]]
         rows = (
             await self.db.scalars(
                 select(RagKnowledgeChunk).where(

@@ -8,6 +8,7 @@ import pytest
 from src.core.config import Settings
 from src.modules.rag.providers import (
     CohereCompatibleReranker,
+    FastEmbedCrossEncoderReranker,
     FastEmbedProvider,
     HashedBoWEmbeddingProvider,
     LexicalFallbackReranker,
@@ -126,3 +127,22 @@ def test_build_rag_providers_requires_reranker_key_in_production() -> None:
     )
     with pytest.raises(ProviderError, match="RERANKER_API_KEY"):
         build_rag_providers(settings)
+
+
+def test_build_rag_providers_forbids_lexical_reranker_in_production() -> None:
+    settings = Settings(ENVIRONMENT="production", RERANKER_PROVIDER="lexical")
+    with pytest.raises(ProviderError, match="forbidden"):
+        build_rag_providers(settings)
+
+
+def test_build_rag_providers_defaults_to_fastembed_reranker() -> None:
+    settings = Settings(ENVIRONMENT="production")
+    _, reranker = build_rag_providers(settings)
+    assert isinstance(reranker, FastEmbedCrossEncoderReranker)
+    assert reranker.model_name == "Xenova/ms-marco-MiniLM-L-6-v2"
+
+
+def test_fastembed_cross_encoder_sigmoid_bounds() -> None:
+    assert FastEmbedCrossEncoderReranker._sigmoid(0.0) == 0.5
+    assert 0.0 < FastEmbedCrossEncoderReranker._sigmoid(-10.0) < 0.01
+    assert 0.99 < FastEmbedCrossEncoderReranker._sigmoid(10.0) < 1.0

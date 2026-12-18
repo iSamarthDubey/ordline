@@ -199,7 +199,11 @@ async def _cli_async(args: argparse.Namespace) -> None:
 
     async with SessionLocal() as db:
         service = HybridRagService(
-            db, embedder, reranker, min_confidence=settings.RAG_MIN_CONFIDENCE
+            db,
+            embedder,
+            reranker,
+            min_confidence=settings.RAG_MIN_CONFIDENCE,
+            rerank_top_n=settings.RERANKER_TOP_N,
         )
         if args.release_url:
             summary = await sync_pack_from_url(service, args.release_url)

@@ -198,6 +198,41 @@ class CohereCompatibleReranker:
         return scores
 
 
+class FastEmbedCrossEncoderReranker:
+    """Local CPU ONNX neural cross-encoder reranker via FastEmbed (sigmoid-normalized)."""
+
+    def __init__(self, *, model: str) -> None:
+        self.model_name = model
+
+    @staticmethod
+    @lru_cache(maxsize=2)
+    def _load_model(model: str):
+        try:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+        except ImportError as err:
+            raise ProviderError(
+                "fastembed is not installed; install fastembed or configure cohere_compat."
+            ) from err
+        return TextCrossEncoder(model_name=model)
+
+    @staticmethod
+    def _sigmoid(logit: float) -> float:
+        clamped = max(-50.0, min(50.0, float(logit)))
+        return round(1.0 / (1.0 + math.exp(-clamped)), 6)
+
+    def _score_sync(self, query: str, documents: list[str]) -> list[float]:
+        if not documents:
+            return []
+        encoder = self._load_model(self.model_name)
+        raw_scores = list(encoder.rerank(query, documents))
+        if len(raw_scores) != len(documents):
+            raise ProviderError("FastEmbed cross-encoder returned mismatched score count.")
+        return [self._sigmoid(score) for score in raw_scores]
+
+    async def score(self, query: str, documents: list[str]) -> list[float]:
+        return await asyncio.to_thread(self._score_sync, query, documents)
+
+
 class LexicalFallbackReranker:
     """Deterministic lexical overlap scorer for offline local dev and unit evaluation."""
 
@@ -249,13 +284,19 @@ def build_rag_providers(settings: Settings) -> tuple[EmbeddingProvider, Reranker
     else:
         embedder = HashedBoWEmbeddingProvider(expected_dim=settings.EMBEDDING_DIM)
 
-    if settings.RERANKER_PROVIDER == "cohere_compat":
+    if settings.RERANKER_PROVIDER == "lexical":
+        if is_strict_env:
+            raise ProviderError("LexicalFallbackReranker is forbidden in production/staging.")
+        reranker: Reranker = LexicalFallbackReranker()
+    elif settings.RERANKER_PROVIDER == "fastembed":
+        reranker = FastEmbedCrossEncoderReranker(model=settings.RERANKER_MODEL)
+    elif settings.RERANKER_PROVIDER == "cohere_compat":
         if not settings.RERANKER_API_KEY and is_strict_env:
             raise ProviderError(
                 "RERANKER_API_KEY is required for cohere_compat in production/staging."
             )
         if settings.RERANKER_API_KEY:
-            reranker: Reranker = CohereCompatibleReranker(
+            reranker = CohereCompatibleReranker(
                 url=settings.RERANKER_BASE_URL,
                 api_key=settings.RERANKER_API_KEY,
                 model=settings.RERANKER_MODEL,

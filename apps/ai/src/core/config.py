@@ -24,12 +24,13 @@ class Settings(BaseSettings):
     EMBEDDING_TIMEOUT_SECONDS: float = 30.0
     EMBEDDING_MAX_RETRIES: int = 2
 
-    # Reranker config ("cohere_compat" for Cohere/Jina/vLLM, "lexical" for offline dev fallback)
-    RERANKER_PROVIDER: Literal["cohere_compat", "lexical"] = "lexical"
+    # Reranker config ("fastembed" CPU cross-encoder, "cohere_compat" API, "lexical" tests only)
+    RERANKER_PROVIDER: Literal["fastembed", "cohere_compat", "lexical"] = "fastembed"
     RERANKER_BASE_URL: str = "https://api.cohere.com/v2/rerank"
     RERANKER_API_KEY: str = ""
-    RERANKER_MODEL: str = "rerank-v3.5"
+    RERANKER_MODEL: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     RERANKER_TIMEOUT_SECONDS: float = 20.0
+    RERANKER_TOP_N: int = 15
 
     # LLM config for Tier-3 classification & RAG ask (OpenAI / Gemini / Ollama OpenAI-compat)
     LLM_BASE_URL: str = "https://api.openai.com/v1"

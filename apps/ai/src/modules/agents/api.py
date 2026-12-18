@@ -32,6 +32,7 @@ def _classifier_agent(
         embedder,
         reranker,
         min_confidence=settings.RAG_MIN_CONFIDENCE,
+        rerank_top_n=settings.RERANKER_TOP_N,
     )
     has_local_llm = "127.0.0.1" in settings.LLM_BASE_URL or "localhost" in settings.LLM_BASE_URL
     llm = (
