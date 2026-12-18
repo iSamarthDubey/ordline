@@ -332,4 +332,11 @@ export const workbenchCopy = {
   challanInterestLabel: "Interest",
   challanFee234eLabel: "Sec 234E Fee",
   challanTotal288bLabel: "Sec 288B Payable",
+  packSyncTitle: "Official Statutory Knowledge Packs",
+  packSyncSubtitle: "Pull pre-embedded GST, TDS, and Income Tax rules from GitHub Releases into Hybrid RAG.",
+  packSyncUrlLabel: "Release URL override (optional — leave blank for latest)",
+  packSyncUrlPlaceholder: "Auto-resolves latest published release",
+  packSyncAction: "Sync Latest Pack",
+  packSyncEmpty: "No statutory pack synced yet",
+  packSyncedToast: "Knowledge Pack synced into Hybrid RAG.",
 } as const;

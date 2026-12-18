@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     RAG_MIN_CONFIDENCE: float = 0.35
     CLASSIFIER_RAG_DIRECT_THRESHOLD: float = 0.80
     CLASSIFIER_REVIEW_THRESHOLD: float = 0.70
+    KNOWLEDGE_PACK_AUTO_SYNC: bool = True
+    KNOWLEDGE_PACK_REPO: str = "iSamarthDubey/ordline"
+    KNOWLEDGE_PACK_IDS: str = ""
 
 
 @lru_cache

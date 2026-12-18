@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenCheck, Plus, Save, Upload } from "lucide-react";
+import { BookOpenCheck, Plus, RefreshCw, Save, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -29,8 +29,10 @@ import {
   Textarea,
 } from "@/design-system";
 import {
+  getKnowledgePackStatus,
   ingestStatutoryMarkdown,
   listTallyLedgers,
+  syncKnowledgePack,
   syncTallyLedgers,
   updateClient,
   type SyncedLedgerItem,
@@ -59,6 +61,25 @@ export function SettingsView() {
   const [ledgerGroup, setLedgerGroup] = useState("");
   const [ledgerGstin, setLedgerGstin] = useState("");
   const [ledgerTds, setLedgerTds] = useState("");
+  const [packReleaseUrl, setPackReleaseUrl] = useState("");
+
+  const packStatusQuery = useQuery({
+    queryKey: ["knowledge-pack-status"],
+    queryFn: getKnowledgePackStatus,
+  });
+
+  const syncPackMutation = useMutation({
+    mutationFn: () => syncKnowledgePack(packReleaseUrl),
+    onSuccess: async (summary) => {
+      await queryClient.invalidateQueries({ queryKey: ["knowledge-pack-status"] });
+      toast.success(
+        `${workbenchCopy.packSyncedToast} (${summary.unique_processed} chunks, deactivated ${summary.deactivated})`,
+      );
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
 
   const ledgersQuery = useQuery({
     queryKey: ["tally-ledgers", activeClientId],
@@ -381,8 +402,62 @@ export function SettingsView() {
         </TabsContent>
 
         <TabsContent value="knowledge">
-          <Card>
-            <CardHeader title={workbenchCopy.settingsTabKnowledge} />
+          <Stack gap={4}>
+            <Card>
+              <CardHeader
+                title={workbenchCopy.packSyncTitle}
+                subtitle={workbenchCopy.packSyncSubtitle}
+                action={
+                  <HStack gap={2} wrap>
+                    {packStatusQuery.data ? (
+                      <>
+                        <Badge variant={packStatusQuery.data.active_chunks > 0 ? "success" : "warning"}>
+                          {packStatusQuery.data.active_chunks} chunks
+                        </Badge>
+                        {packStatusQuery.data.pack_versions.length > 0 ? (
+                          packStatusQuery.data.pack_versions.map((ver) => (
+                            <CodeBadge key={ver}>v{ver}</CodeBadge>
+                          ))
+                        ) : (
+                          <Badge variant="neutral">{workbenchCopy.packSyncEmpty}</Badge>
+                        )}
+                      </>
+                    ) : null}
+                  </HStack>
+                }
+              />
+              <Stack gap={3}>
+                {syncPackMutation.error instanceof Error && (
+                  <AlertBanner variant="danger">{syncPackMutation.error.message}</AlertBanner>
+                )}
+                <FormField label={workbenchCopy.packSyncUrlLabel}>
+                  <Input
+                    value={packReleaseUrl}
+                    placeholder={workbenchCopy.packSyncUrlPlaceholder}
+                    onChange={(e) => setPackReleaseUrl(e.target.value)}
+                  />
+                </FormField>
+                <HStack justify="between" align="center" wrap gap={3}>
+                  <Text variant="bodySm" tone="muted">
+                    {packStatusQuery.data
+                      ? `${packStatusQuery.data.pack_repo}${packStatusQuery.data.auto_sync_enabled ? " · auto-sync on boot" : ""}`
+                      : ""}
+                  </Text>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    icon={<RefreshCw size={16} aria-hidden="true" />}
+                    loading={syncPackMutation.isPending}
+                    onClick={() => syncPackMutation.mutate()}
+                  >
+                    {workbenchCopy.packSyncAction}
+                  </Button>
+                </HStack>
+              </Stack>
+            </Card>
+
+            <Card>
+              <CardHeader title={workbenchCopy.settingsTabKnowledge} />
             <form onSubmit={handleKbSubmit}>
               <Stack gap={4}>
                 {kbMutation.error instanceof Error && (
@@ -440,7 +515,8 @@ export function SettingsView() {
                 </HStack>
               </Stack>
             </form>
-          </Card>
+            </Card>
+          </Stack>
         </TabsContent>
       </Tabs>
     </Stack>

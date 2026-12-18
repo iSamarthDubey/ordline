@@ -7,13 +7,14 @@ import asyncio
 import gzip
 import hashlib
 import json
+import re
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from src.modules.rag.chunker import chunk_markdown_document
 from src.modules.rag.engine import build_contextual_text, compute_chunk_digest, derive_scope_key
@@ -144,6 +145,84 @@ async def sync_pack_to_db(
     await service.db.commit()
     deactivated = int(getattr(result, "rowcount", 0) or 0)
     return summary.model_copy(update={"deactivated": deactivated})
+
+
+_PACK_TAG_RE = re.compile(r"^pack-(?P<pack_id>[a-z0-9-]+)-v(?P<version>.+)$")
+
+
+async def discover_latest_pack_releases(
+    repo: str,
+    pack_ids: tuple[str, ...] = (),
+    *,
+    timeout: float = 20.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[tuple[str, str, str]]:
+    """Discover the latest published GitHub Release URL for every pack (or filtered IDs)."""
+    api_url = f"https://api.github.com/repos/{repo.strip('/')}/releases?per_page=50"
+    async with httpx.AsyncClient(
+        timeout=timeout, transport=transport, follow_redirects=True
+    ) as client:
+        resp = await client.get(api_url, headers={"Accept": "application/vnd.github+json"})
+        resp.raise_for_status()
+        releases = resp.json()
+
+    allowed = {p.strip() for p in pack_ids if p.strip()}
+    seen: dict[str, tuple[str, str, str]] = {}
+    for rel in releases:
+        if rel.get("draft") or rel.get("prerelease"):
+            continue
+        match = _PACK_TAG_RE.match(str(rel.get("tag_name") or ""))
+        if not match:
+            continue
+        pack_id = match.group("pack_id")
+        version = match.group("version")
+        if allowed and pack_id not in allowed:
+            continue
+        if pack_id not in seen:
+            url = f"https://github.com/{repo.strip('/')}/releases/download/{match.group(0)}"
+            seen[pack_id] = (pack_id, version, url)
+    return list(seen.values())
+
+
+async def sync_all_latest_packs(
+    service: HybridRagService,
+    repo: str,
+    pack_ids: tuple[str, ...] = (),
+    *,
+    force: bool = False,
+    timeout: float = 60.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> list[RagIngestSummary]:
+    """Discover and idempotently sync latest published packs, skipping already-active versions."""
+    discovered = await discover_latest_pack_releases(
+        repo, pack_ids, timeout=timeout, transport=transport
+    )
+    if not discovered:
+        return []
+
+    installed_rows = (
+        await service.db.execute(
+            select(RagKnowledgeChunk.source_name, RagKnowledgeChunk.pack_version)
+            .where(
+                RagKnowledgeChunk.scope == "statutory_law",
+                RagKnowledgeChunk.is_active.is_(True),
+                RagKnowledgeChunk.pack_version.is_not(None),
+            )
+            .distinct()
+        )
+    ).all()
+    installed_versions = {
+        (str(src).split("/", 1)[0], str(ver)) for src, ver in installed_rows if src and ver
+    }
+
+    summaries: list[RagIngestSummary] = []
+    for pack_id, version, release_url in discovered:
+        if not force and (pack_id, version) in installed_versions:
+            continue
+        summaries.append(
+            await sync_pack_from_url(service, release_url, timeout=timeout, transport=transport)
+        )
+    return summaries
 
 
 async def sync_pack_from_url(

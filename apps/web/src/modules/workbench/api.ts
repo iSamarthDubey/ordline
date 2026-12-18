@@ -47,6 +47,8 @@ export type ITRDraftDocument = ApiSchemas["schemas"]["ITRDraftDocument"];
 export type RagSearchResult = AiSchemas["schemas"]["RagSearchResult"];
 export type RagAskResponse = AiSchemas["schemas"]["RagAskResponse"];
 export type ClassificationDecision = AiSchemas["schemas"]["ClassificationDecision"];
+export type KnowledgePackStatusResponse = AiSchemas["schemas"]["KnowledgePackStatusResponse"];
+export type RagIngestSummary = AiSchemas["schemas"]["RagIngestSummary"];
 
 export async function listClients(): Promise<ClientResponse[]> {
   return unwrapApi(coreApi.GET("/api/v1/clients"));
@@ -76,8 +78,26 @@ export async function ingestStatutoryMarkdown(body: {
   source_name: string;
   act_name: string;
   markdown_text: string;
+  max_chars?: number;
 }) {
-  return unwrapApi(aiApi.POST("/api/v1/rag/ingest/markdown", { body }));
+  return unwrapApi(
+    aiApi.POST("/api/v1/rag/ingest/markdown", {
+      body: { max_chars: 1200, ...body },
+    }),
+  );
+}
+
+export async function getKnowledgePackStatus(): Promise<KnowledgePackStatusResponse> {
+  return unwrapApi(aiApi.GET("/api/v1/rag/packs/status"));
+}
+
+export async function syncKnowledgePack(releaseUrl?: string): Promise<RagIngestSummary> {
+  const trimmed = releaseUrl?.trim();
+  return unwrapApi(
+    aiApi.POST("/api/v1/rag/packs/sync", {
+      body: trimmed ? { release_url: trimmed } : {},
+    }),
+  );
 }
 
 export async function listVouchers(clientId: number, status?: string): Promise<VoucherResponse[]> {

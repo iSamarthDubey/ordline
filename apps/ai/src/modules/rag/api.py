@@ -6,11 +6,14 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings, get_settings
 from src.core.db import get_db
 from src.modules.rag.chunker import chunk_markdown_document
+from src.modules.rag.models import RagKnowledgeChunk
+from src.modules.rag.packs import sync_all_latest_packs, sync_pack_from_url
 from src.modules.rag.protocols import RagChunkInput, RagScope, RagSearchResult
 from src.modules.rag.providers import ProviderError, build_rag_providers
 from src.modules.rag.service import HybridRagService, RagIngestSummary
@@ -58,6 +61,19 @@ class RagAskResponse(BaseModel):
     answer: str
     grounded_via_llm: bool
     search: RagSearchResult
+
+
+class KnowledgePackSyncRequest(_StrictDTO):
+    release_url: str | None = Field(default=None, min_length=8, max_length=500)
+
+
+class KnowledgePackStatusResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    active_chunks: int
+    pack_versions: list[str]
+    pack_repo: str
+    auto_sync_enabled: bool
 
 
 def _rag_service(
@@ -227,3 +243,69 @@ async def ask_rag(
         grounded_via_llm=False,
         search=search_result,
     )
+
+
+@router.get("/packs/status", response_model=KnowledgePackStatusResponse)
+async def get_knowledge_pack_status(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> KnowledgePackStatusResponse:
+    """Report active statutory knowledge chunks and installed pack versions."""
+    count_stmt = select(func.count()).where(
+        RagKnowledgeChunk.scope == "statutory_law",
+        RagKnowledgeChunk.is_active.is_(True),
+    )
+    active_chunks = int((await db.execute(count_stmt)).scalar_one() or 0)
+    versions_stmt = (
+        select(RagKnowledgeChunk.pack_version)
+        .where(
+            RagKnowledgeChunk.scope == "statutory_law",
+            RagKnowledgeChunk.is_active.is_(True),
+            RagKnowledgeChunk.pack_version.is_not(None),
+        )
+        .distinct()
+        .order_by(RagKnowledgeChunk.pack_version)
+    )
+    pack_versions = [str(v) for v in (await db.execute(versions_stmt)).scalars().all() if v]
+    return KnowledgePackStatusResponse(
+        active_chunks=active_chunks,
+        pack_versions=pack_versions,
+        pack_repo=settings.KNOWLEDGE_PACK_REPO,
+        auto_sync_enabled=settings.KNOWLEDGE_PACK_AUTO_SYNC,
+    )
+
+
+@router.post("/packs/sync", response_model=RagIngestSummary)
+async def sync_knowledge_pack(
+    body: KnowledgePackSyncRequest,
+    service: Annotated[HybridRagService, Depends(_rag_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RagIngestSummary:
+    """Download, verify, and idempotently sync pre-embedded Knowledge Pack releases."""
+    try:
+        if body.release_url:
+            target_url = body.release_url.strip()
+            if not target_url.startswith(("http://", "https://")):
+                raise HTTPException(status_code=422, detail="release_url must be http(s).")
+            return await sync_pack_from_url(service, target_url)
+
+        pack_ids = tuple(p.strip() for p in settings.KNOWLEDGE_PACK_IDS.split(",") if p.strip())
+        summaries = await sync_all_latest_packs(
+            service, settings.KNOWLEDGE_PACK_REPO, pack_ids, force=True
+        )
+        if not summaries:
+            raise ValueError(
+                f"No published Knowledge Packs found in {settings.KNOWLEDGE_PACK_REPO!r}."
+            )
+        return RagIngestSummary(
+            submitted=sum(s.submitted for s in summaries),
+            unique_processed=sum(s.unique_processed for s in summaries),
+            scope_keys=tuple(sorted({k for s in summaries for k in s.scope_keys})),
+            deactivated=sum(s.deactivated for s in summaries),
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except httpx.HTTPError as err:
+        raise HTTPException(status_code=502, detail=f"Pack download failed: {err}") from err
+    except ProviderError as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
