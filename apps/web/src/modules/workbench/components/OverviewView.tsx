@@ -150,10 +150,12 @@ export function OverviewView() {
         key: "name",
         label: workbenchCopy.colClient,
         render: (row) => (
-          <HStack gap={2} align="center">
-            <Text variant="label">{row.name}</Text>
+          <HStack gap={2} align="center" className="whitespace-nowrap">
+            <Text variant="label" className="whitespace-nowrap">
+              {row.name}
+            </Text>
             {row.id === activeClientId && (
-              <Badge variant="info" dot>
+              <Badge variant="info" dot className="shrink-0">
                 {workbenchCopy.activeClientBadge}
               </Badge>
             )}
@@ -163,7 +165,11 @@ export function OverviewView() {
       {
         key: "tally_company_name",
         label: workbenchCopy.colTallyCompany,
-        render: (row) => <Text variant="bodySm">{row.tally_company_name}</Text>,
+        render: (row) => (
+          <Text variant="bodySm" className="whitespace-nowrap">
+            {row.tally_company_name}
+          </Text>
+        ),
       },
       {
         key: "gstin",

@@ -17,7 +17,7 @@ export function ChatWelcome({ compact = false, icon, title, description, suggest
   return <div className={cn(styles.root, compact ? styles.compact : styles.expanded)}>
     <div className={compact ? styles.mark : "mb-7 flex size-20 items-center justify-center text-brand-500 [&>svg]:size-12"}>{icon}</div>
     {compact && <p className={styles.eyebrow}>{copy.chatWelcomeAskProduct}</p>}
-    <h2 className={cn(styles.heading, compact ? "text-2xl" : "max-w-none text-3xl sm:text-4xl")}>{title}</h2>
+    <h2 className={cn(styles.heading, compact ? "text-lg" : "max-w-none text-3xl sm:text-4xl")}>{title}</h2>
     <p className={cn(styles.description, !compact && "mb-5 max-w-none")}>{description}</p>
     {children && <div className="w-full text-left">{children}</div>}
     {!!suggestions.length && <div aria-label={copy.chatWelcomeSuggestedQuestions} className={cn(styles.suggestions, compact ? "grid-cols-1" : "mt-4 grid-cols-1 px-4 text-left sm:grid-cols-2 sm:px-5 xl:grid-cols-4")}>

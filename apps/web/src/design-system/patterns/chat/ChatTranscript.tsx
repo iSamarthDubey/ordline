@@ -30,7 +30,7 @@ export function ChatTranscript({ children, conversationKey, userMessageKey, busy
       }}>
       <div className={cn(styles.transcriptContent, contentClassName)}>{children}</div>
     </div>
-    {!following && <div className={styles.jump}><Button variant="secondary" size="sm" onClick={() => {
+    {!following && !!userMessageKey && <div className={styles.jump}><Button variant="secondary" size="sm" onClick={() => {
       follow.current = true; setFollowing(true);
       if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
     }}>{copy.chatTranscriptJumpToLatest}</Button></div>}
