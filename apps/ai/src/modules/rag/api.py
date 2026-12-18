@@ -4,12 +4,12 @@ import logging
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import Settings, get_settings
+from src.core.config import Settings, get_settings, resolve_llm_config
 from src.core.db import get_db
 from src.modules.rag.chunker import chunk_markdown_document
 from src.modules.rag.models import RagKnowledgeChunk
@@ -53,6 +53,15 @@ class RagSearchRequest(_StrictDTO):
     scopes: list[RagScope] = Field(default_factory=lambda: ["client_memory", "statutory_law"])
     top_k: int = Field(default=5, ge=1, le=20)
     candidate_pool: int = Field(default=25, ge=5, le=100)
+
+
+class ChatTurnDTO(_StrictDTO):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class RagAskRequest(RagSearchRequest):
+    history: list[ChatTurnDTO] = Field(default_factory=list, max_length=12)
 
 
 class RagAskResponse(BaseModel):
@@ -165,12 +174,22 @@ async def search_rag(
 
 @router.post("/ask", response_model=RagAskResponse)
 async def ask_rag(
-    body: RagSearchRequest,
+    body: RagAskRequest,
     service: Annotated[HybridRagService, Depends(_rag_service)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    x_llm_api_key: Annotated[str | None, Header()] = None,
+    x_llm_base_url: Annotated[str | None, Header()] = None,
+    x_llm_model: Annotated[str | None, Header()] = None,
 ) -> RagAskResponse:
-    """Answer an accounting/statutory query strictly grounded on Hybrid RAG evidence."""
+    """Answer an accounting/statutory query with Hybrid RAG evidence + conversational LLM."""
     try:
+        llm = resolve_llm_config(
+            settings,
+            api_key_override=x_llm_api_key,
+            base_url_override=x_llm_base_url,
+            model_override=x_llm_model,
+        )
         search_result = await service.search(
             body.query,
             client_id=body.client_id,
@@ -181,47 +200,63 @@ async def ask_rag(
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
 
-    if not search_result.candidates:
-        return RagAskResponse(
-            answer=(
-                "No matching statutory provisions or client memory records found for this query."
-            ),
-            grounded_via_llm=False,
-            search=search_result,
-        )
-
     evidence_block = "\n\n".join(
         f"[{idx + 1}] {c.source_name} ({c.scope}): {c.content}"
         for idx, c in enumerate(search_result.candidates)
     )
 
-    if settings.LLM_API_KEY:
+    if llm.enabled:
         try:
-            url = f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions"
+            url = f"{llm.base_url.rstrip('/')}/chat/completions"
+            headers = {"Authorization": f"Bearer {llm.api_key}"} if llm.api_key else {}
+            if search_result.candidates:
+                system_prompt = (
+                    "You are Ordline AI, a Chartered Accountant compliance assistant. "
+                    "Answer clearly in plain human-readable prose using the numbered "
+                    "statutory/client evidence below and cite [1], [2]. Do not copy raw "
+                    "internal snake_case tags (like motor_vehicle) and keep any table compact."
+                )
+                user_prompt = f"Question: {body.query}\n\nEvidence:\n{evidence_block}"
+            else:
+                acts_stmt = (
+                    select(RagKnowledgeChunk.metadata_json["act"].astext)
+                    .where(
+                        RagKnowledgeChunk.scope == "statutory_law",
+                        RagKnowledgeChunk.is_active.is_(True),
+                    )
+                    .distinct()
+                )
+                installed_acts = sorted(
+                    {str(a) for a in (await db.execute(acts_stmt)).scalars().all() if a}
+                )
+                acts_summary = ", ".join(installed_acts) if installed_acts else "none synced yet"
+                system_prompt = (
+                    "You are Ordline AI, a Chartered Accountant compliance assistant for Indian "
+                    "GST, TDS, Income Tax (Form 3CD/AIS), and Tally accounting. "
+                    f"Installed knowledge bases: {acts_summary}. "
+                    "For general or meta questions, answer helpfully and concisely without "
+                    "inventing statutory section numbers not in evidence."
+                )
+                user_prompt = body.query
+
+            messages_payload = [{"role": "system", "content": system_prompt}]
+            for turn in body.history[-6:]:
+                messages_payload.append({"role": turn.role, "content": turn.content})
+            messages_payload.append({"role": "user", "content": user_prompt})
+
             async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
                 resp = await client.post(
                     url,
-                    headers={"Authorization": f"Bearer {settings.LLM_API_KEY}"},
+                    headers=headers,
                     json={
-                        "model": settings.LLM_MODEL,
+                        "model": llm.model,
                         "temperature": settings.LLM_TEMPERATURE,
-                        "messages": [
-                            {
-                                "role": "system",
-                                "content": (
-                                    "You are a Chartered Accountant compliance assistant. Answer "
-                                    "strictly from the numbered evidence below and cite [1], [2]."
-                                ),
-                            },
-                            {
-                                "role": "user",
-                                "content": f"Question: {body.query}\n\nEvidence:\n{evidence_block}",
-                            },
-                        ],
+                        "messages": messages_payload,
                     },
                 )
                 resp.raise_for_status()
-                content = resp.json()["choices"][0]["message"]["content"].strip()
+                raw_content = resp.json()["choices"][0]["message"].get("content")
+                content = str(raw_content or "").strip()
                 if content:
                     return RagAskResponse(
                         answer=content,
@@ -233,6 +268,15 @@ async def ask_rag(
                 "RAG /ask LLM synthesis failed (%s); returning grounded evidence.",
                 type(exc).__name__,
             )
+
+    if not search_result.candidates:
+        return RagAskResponse(
+            answer=(
+                "No matching statutory provisions or client memory records found for this query."
+            ),
+            grounded_via_llm=False,
+            search=search_result,
+        )
 
     fallback_lines = [
         f"{idx + 1}. **{c.source_name}** (`{c.scope}`)\n{c.content}"

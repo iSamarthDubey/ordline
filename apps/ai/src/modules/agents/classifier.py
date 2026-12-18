@@ -8,6 +8,7 @@ from typing import Literal, Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.config import is_local_openai_url
 from src.modules.rag.protocols import RagCandidate, RagSearchResult
 
 _PAN_RE = re.compile(r"\b([A-Z]{5})([0-9]{4})([A-Z])\b")
@@ -137,8 +138,7 @@ class OpenAICompatibleClassifier:
         available_ledgers: tuple[str, ...],
         rag_candidates: tuple[RagCandidate, ...],
     ) -> LLMClassificationSuggestion:
-        is_local = "127.0.0.1" in self.base_url or "localhost" in self.base_url
-        if not self.api_key and not is_local:
+        if not self.api_key and not is_local_openai_url(self.base_url):
             raise RuntimeError("LLM_API_KEY is not configured for remote classification.")
         context_lines = [
             f"- [{c.scope}#{c.chunk_id}] {c.content}" for c in rag_candidates

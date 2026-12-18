@@ -220,3 +220,80 @@ async def test_discover_latest_pack_releases_skips_drafts_and_scales_multiple_pa
             "https://github.com/iSamarthDubey/ordline/releases/download/pack-gst-case-law-v2026.12.0",
         ),
     ]
+
+
+def test_rag_ask_conversational_without_candidates(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from src.core.db import get_db
+    from src.main import app
+    from src.modules.rag import api as rag_api
+    from src.modules.rag.protocols import RagSearchResult
+
+    class _FakeActsResult:
+        def scalars(self) -> "_FakeActsResult":
+            return self
+
+        def all(self) -> list[str]:
+            return ["India GST (2026.12.0)", "India TDS (2026.12.0)"]
+
+    class _FakeDb:
+        async def execute(self, _stmt: object) -> _FakeActsResult:
+            return _FakeActsResult()
+
+    class _FakeRagService:
+        async def search(self, query: str, **_kwargs: object) -> RagSearchResult:
+            return RagSearchResult(
+                normalized_query=query,
+                candidates=[],
+                needs_human_review=True,
+                max_score=0.0,
+            )
+
+    captured_payload: dict[str, object] = {}
+
+    class _FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {"choices": [{"message": {"content": "I can help with India GST & TDS."}}]}
+
+    class _FakeAsyncClient:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "_FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def post(self, _url: str, **kwargs: object) -> _FakeResponse:
+            captured_payload.update(kwargs["json"])  # type: ignore[arg-type]
+            return _FakeResponse()
+
+    monkeypatch.setattr(rag_api.httpx, "AsyncClient", _FakeAsyncClient)
+    app.dependency_overrides[get_db] = lambda: _FakeDb()
+    app.dependency_overrides[rag_api._rag_service] = lambda: _FakeRagService()
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/v1/rag/ask",
+            headers={
+                "X-LLM-API-Key": "sk-test",
+                "X-LLM-Base-URL": "https://api.groq.com/openai/v1",
+                "X-LLM-Model": "llama-3.3-70b-versatile",
+            },
+            json={
+                "query": "what do you know?",
+                "history": [{"role": "user", "content": "hi"}],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["grounded_via_llm"] is True
+        assert data["answer"] == "I can help with India GST & TDS."
+        assert len(captured_payload["messages"]) == 3  # type: ignore[arg-type]
+    finally:
+        app.dependency_overrides.clear()

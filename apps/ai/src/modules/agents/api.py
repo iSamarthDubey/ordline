@@ -2,10 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+import httpx
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import Settings, get_settings
+from src.core.config import Settings, get_settings, resolve_llm_config
 from src.core.db import get_db
 from src.modules.agents.classifier import (
     ClassificationDecision,
@@ -22,9 +24,20 @@ router = APIRouter(prefix="/agents", tags=["CA Agents"])
 def _classifier_agent(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
+    x_llm_api_key: Annotated[str | None, Header()] = None,
+    x_llm_base_url: Annotated[str | None, Header()] = None,
+    x_llm_model: Annotated[str | None, Header()] = None,
 ) -> VoucherClassifierAgent:
     try:
         embedder, reranker = build_rag_providers(settings)
+        llm_cfg = resolve_llm_config(
+            settings,
+            api_key_override=x_llm_api_key,
+            base_url_override=x_llm_base_url,
+            model_override=x_llm_model,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
     except Exception as err:
         raise HTTPException(status_code=503, detail=str(err)) from err
     rag = HybridRagService(
@@ -34,15 +47,14 @@ def _classifier_agent(
         min_confidence=settings.RAG_MIN_CONFIDENCE,
         rerank_top_n=settings.RERANKER_TOP_N,
     )
-    has_local_llm = "127.0.0.1" in settings.LLM_BASE_URL or "localhost" in settings.LLM_BASE_URL
     llm = (
         OpenAICompatibleClassifier(
-            base_url=settings.LLM_BASE_URL,
-            api_key=settings.LLM_API_KEY,
-            model=settings.LLM_MODEL,
+            base_url=llm_cfg.base_url,
+            api_key=llm_cfg.api_key,
+            model=llm_cfg.model,
             timeout=settings.LLM_TIMEOUT_SECONDS,
         )
-        if (settings.LLM_API_KEY or has_local_llm)
+        if llm_cfg.enabled
         else None
     )
     return VoucherClassifierAgent(
@@ -62,3 +74,54 @@ async def classify_bank_row(
         return await agent.classify(body)
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
+
+
+class LlmModelsResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    base_url: str
+    models: list[str]
+
+
+@router.get("/models", response_model=LlmModelsResponse)
+async def list_llm_models(
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_llm_api_key: Annotated[str | None, Header()] = None,
+    x_llm_base_url: Annotated[str | None, Header()] = None,
+) -> LlmModelsResponse:
+    """Fetch live available model IDs from the configured OpenAI-compatible provider."""
+    try:
+        llm_cfg = resolve_llm_config(
+            settings,
+            api_key_override=x_llm_api_key,
+            base_url_override=x_llm_base_url,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    if not llm_cfg.enabled:
+        raise HTTPException(status_code=422, detail="API key is required for this provider.")
+
+    url = f"{llm_cfg.base_url.rstrip('/')}/models"
+    headers = {"Authorization": f"Bearer {llm_cfg.api_key}"} if llm_cfg.api_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=settings.LLM_TIMEOUT_SECONDS) as client:
+            resp = await client.get(url, headers=headers)
+            resp.raise_for_status()
+            payload = resp.json()
+    except httpx.HTTPStatusError as err:
+        raise HTTPException(
+            status_code=err.response.status_code,
+            detail=f"Provider rejected request ({err.response.status_code}).",
+        ) from err
+    except httpx.HTTPError as err:
+        raise HTTPException(status_code=502, detail=f"Provider unreachable: {err}") from err
+
+    raw_items = payload.get("data", []) if isinstance(payload, dict) else []
+    model_ids = sorted(
+        {
+            str(item["id"]).strip()
+            for item in raw_items
+            if isinstance(item, dict) and item.get("id")
+        }
+    )
+    return LlmModelsResponse(base_url=llm_cfg.base_url, models=model_ids)

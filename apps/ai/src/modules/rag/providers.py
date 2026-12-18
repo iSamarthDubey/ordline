@@ -8,7 +8,7 @@ from functools import lru_cache
 
 import httpx
 
-from src.core.config import Settings
+from src.core.config import Settings, is_local_openai_url
 from src.modules.rag.protocols import EmbeddingProvider, Reranker
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -252,10 +252,7 @@ def build_rag_providers(settings: Settings) -> tuple[EmbeddingProvider, Reranker
     """Instantiate configured EmbeddingProvider and Reranker adapters (fail-closed in prod)."""
     env = settings.ENVIRONMENT.lower()
     is_strict_env = env in {"production", "staging"}
-    is_local_embed = (
-        "127.0.0.1" in settings.EMBEDDING_BASE_URL
-        or "localhost" in settings.EMBEDDING_BASE_URL
-    )
+    is_local_embed = is_local_openai_url(settings.EMBEDDING_BASE_URL)
 
     if settings.EMBEDDING_PROVIDER == "hashed_bow":
         if is_strict_env:

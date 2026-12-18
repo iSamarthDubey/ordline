@@ -1,7 +1,9 @@
 """Runtime configuration for the isolated AI, RAG, and Agent service."""
 
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -45,6 +47,49 @@ class Settings(BaseSettings):
     KNOWLEDGE_PACK_AUTO_SYNC: bool = True
     KNOWLEDGE_PACK_REPO: str = "iSamarthDubey/ordline"
     KNOWLEDGE_PACK_IDS: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class LlmRuntimeConfig:
+    base_url: str
+    api_key: str
+    model: str
+    enabled: bool
+
+
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "ollama", "host.docker.internal"})
+_BLOCKED_METADATA_HOSTS = frozenset({"169.254.169.254", "metadata.google.internal"})
+
+
+def is_local_openai_url(url: str) -> bool:
+    """Return True when the OpenAI-compatible URL points to a local/Docker runtime."""
+    host = (urlparse(url.strip()).hostname or "").lower()
+    return host in _LOCAL_HOSTS
+
+
+def resolve_llm_config(
+    settings: Settings,
+    *,
+    api_key_override: str | None = None,
+    base_url_override: str | None = None,
+    model_override: str | None = None,
+) -> LlmRuntimeConfig:
+    """Resolve effective LLM config, allowing per-request browser BYOK header overrides."""
+    base_url = (base_url_override or settings.LLM_BASE_URL).strip()
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or not host:
+        raise ValueError("X-LLM-Base-URL must be a valid http:// or https:// URL.")
+    if host in _BLOCKED_METADATA_HOSTS or host.startswith("169.254."):
+        raise ValueError("X-LLM-Base-URL cannot target link-local metadata endpoints.")
+    api_key = (api_key_override or settings.LLM_API_KEY).strip()
+    model = (model_override or settings.LLM_MODEL).strip() or settings.LLM_MODEL
+    return LlmRuntimeConfig(
+        base_url=base_url,
+        api_key=api_key,
+        model=model,
+        enabled=bool(api_key or is_local_openai_url(base_url)),
+    )
 
 
 @lru_cache

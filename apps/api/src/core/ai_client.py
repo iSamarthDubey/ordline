@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Literal
 
 import httpx
+from fastapi import Request
 from pydantic import BaseModel
 
 from src.core.config import get_settings
@@ -33,10 +34,12 @@ class AiServiceClient:
         base_url: str,
         timeout: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        llm_headers: dict[str, str] | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self._transport = transport
+        self._llm_headers = llm_headers or {}
 
     async def classify_bank_row(
         self,
@@ -61,7 +64,11 @@ class AiServiceClient:
             async with httpx.AsyncClient(
                 base_url=self.base_url, timeout=self.timeout, transport=self._transport
             ) as client:
-                resp = await client.post("/api/v1/agents/classify-bank-row", json=payload)
+                resp = await client.post(
+                    "/api/v1/agents/classify-bank-row",
+                    json=payload,
+                    headers=self._llm_headers,
+                )
                 resp.raise_for_status()
                 return AiClassificationResult.model_validate(resp.json())
         except Exception as exc:  # noqa: BLE001
@@ -98,6 +105,14 @@ class AiServiceClient:
             return False
 
 
-def get_ai_client() -> AiServiceClient:
+_FORWARDED_LLM_HEADERS = ("X-LLM-API-Key", "X-LLM-Base-URL", "X-LLM-Model")
+
+
+def get_ai_client(request: Request) -> AiServiceClient:
     """FastAPI dependency providing the configured `AiServiceClient`."""
-    return AiServiceClient(base_url=get_settings().AI_SERVICE_URL)
+    llm_headers = {
+        name: value.strip()
+        for name in _FORWARDED_LLM_HEADERS
+        if (value := request.headers.get(name)) and value.strip()
+    }
+    return AiServiceClient(base_url=get_settings().AI_SERVICE_URL, llm_headers=llm_headers)

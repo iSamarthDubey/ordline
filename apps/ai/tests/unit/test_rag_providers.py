@@ -146,3 +146,31 @@ def test_fastembed_cross_encoder_sigmoid_bounds() -> None:
     assert FastEmbedCrossEncoderReranker._sigmoid(0.0) == 0.5
     assert 0.0 < FastEmbedCrossEncoderReranker._sigmoid(-10.0) < 0.01
     assert 0.99 < FastEmbedCrossEncoderReranker._sigmoid(10.0) < 1.0
+
+
+def test_resolve_llm_config_byok_overrides() -> None:
+    from src.core.config import resolve_llm_config
+
+    base = Settings(ENVIRONMENT="development", LLM_API_KEY="", LLM_MODEL="gpt-4o-mini")
+    default_cfg = resolve_llm_config(base)
+    assert default_cfg.enabled is False
+
+    override = resolve_llm_config(
+        base,
+        api_key_override="sk-user-key",
+        base_url_override="https://api.groq.com/openai/v1",
+        model_override="llama-3.3-70b-versatile",
+    )
+    assert override.enabled is True
+    assert override.api_key == "sk-user-key"
+    assert override.base_url == "https://api.groq.com/openai/v1"
+    assert override.model == "llama-3.3-70b-versatile"
+
+    ollama_cfg = resolve_llm_config(base, base_url_override="http://host.docker.internal:11434/v1")
+    assert ollama_cfg.enabled is True
+
+    with pytest.raises(ValueError, match="http"):
+        resolve_llm_config(base, base_url_override="ftp://invalid.local")
+
+    with pytest.raises(ValueError, match="metadata"):
+        resolve_llm_config(base, base_url_override="http://169.254.169.254/latest/meta-data")
