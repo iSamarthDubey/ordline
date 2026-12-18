@@ -38,6 +38,8 @@ services:
       API_BASE_URL: http://api:8000
     ports:
       - "127.0.0.1:${AI_PORT:-8001}:8001"
+    volumes:
+      - fastembed_cache:/root/.cache
     depends_on:
       postgres:
         condition: service_healthy
@@ -112,3 +114,4 @@ services:
 volumes:
   pgdata:
   ollama:
+  fastembed_cache:
