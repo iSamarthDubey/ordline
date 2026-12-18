@@ -52,6 +52,10 @@ type ClientWorkspaceState = {
   isLoading: boolean;
   error: string | null;
   refreshClients: () => Promise<void>;
+  copilotOpen: boolean;
+  setCopilotOpen: (open: boolean) => void;
+  copilotRequest: { id: string; prompt: string } | null;
+  openCopilot: (prompt?: string) => void;
 };
 
 const ClientWorkspaceContext = createContext<ClientWorkspaceState | null>(null);
@@ -60,6 +64,15 @@ export function ClientWorkspaceProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [period, setPeriod] = useState<string>(defaultPeriod);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [copilotRequest, setCopilotRequest] = useState<{ id: string; prompt: string } | null>(null);
+
+  const openCopilot = (prompt?: string) => {
+    setCopilotOpen(true);
+    if (prompt?.trim()) {
+      setCopilotRequest({ id: crypto.randomUUID(), prompt: prompt.trim() });
+    }
+  };
 
   const clientsQuery = useQuery({
     queryKey: ["clients"],
@@ -99,6 +112,10 @@ export function ClientWorkspaceProvider({ children }: { children: ReactNode }) {
       await queryClient.invalidateQueries({ queryKey: ["clients"] });
       await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
     },
+    copilotOpen,
+    setCopilotOpen,
+    copilotRequest,
+    openCopilot,
   };
 
   return (

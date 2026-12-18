@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Download, ShieldCheck, Upload } from "lucide-react";
+import { Download, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -56,7 +56,7 @@ function nextAyFromFy(fy: string): string {
 }
 
 export function TaxAuditView() {
-  const { activeClientId, activeClient, financialYear: globalFy } = useClientWorkspace();
+  const { activeClientId, activeClient, financialYear: globalFy, openCopilot } = useClientWorkspace();
   const [fyOverride, setFyOverride] = useState<string | null>(null);
   const fy = fyOverride ?? globalFy;
   const [labelOverride, setLabelOverride] = useState<{ clientId: number | null; value: string } | null>(null);
@@ -344,6 +344,25 @@ export function TaxAuditView() {
                       key: "reason",
                       label: workbenchCopy.colDetail,
                       render: (flag) => <Text variant="bodySm">{flag.reason}</Text>,
+                    },
+                    {
+                      key: "actions",
+                      label: workbenchCopy.colActions,
+                      align: "right",
+                      render: (flag) => (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<Sparkles size={14} aria-hidden="true" />}
+                          onClick={() =>
+                            openCopilot(
+                              `Explain Form 3CD ${flag.clause} disallowance for ${flag.vendor_name} (Ref: ${flag.voucher_ref}): "${flag.reason}". What statutory exception or accounting adjustment applies?`,
+                            )
+                          }
+                        >
+                          {workbenchCopy.askAiExplainAction}
+                        </Button>
+                      ),
                     },
                   ]}
                   rows={auditReport.flags}

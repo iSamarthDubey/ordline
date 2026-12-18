@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpen, History, Plus, Scale, Sparkles } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { workbenchCopy } from "@/config/workbench-copy";
 import { Badge, Button, Card, CodeBadge, HStack, IconButton, Stack, Text } from "@/design-system";
@@ -83,7 +83,7 @@ function makeTitle(query: string): string {
 }
 
 export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { activeClientId } = useClientWorkspace();
+  const { activeClientId, copilotRequest } = useClientWorkspace();
   const [width, setWidth] = useState<number | null>(480);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,6 +93,7 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
   );
   const [store, setStore] = useState<CopilotStore>(() => readCopilotStore());
   const abortRef = useRef<AbortController | null>(null);
+  const handledRequestRef = useRef<string | null>(null);
 
   const activeThread = store.threads.find((t) => t.id === store.activeThreadId) ?? null;
   const messages = activeThread?.messages ?? [];
@@ -158,10 +159,10 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
     commitStore({ activeThreadId: null, threads: [] });
   };
 
-  const handleSend = async () => {
-    const query = input.trim();
+  const handleSend = useCallback(async (overrideQuery?: string) => {
+    const query = (overrideQuery ?? input).trim();
     if (!query || busy) return;
-    setInput("");
+    if (!overrideQuery) setInput("");
     setShowHistory(false);
 
     const now = new Date().toISOString();
@@ -179,24 +180,27 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
       content: "",
     };
 
-    const threadId = activeThread?.id ?? `t-${crypto.randomUUID()}`;
-    const priorMessages = activeThread?.messages ?? [];
+    const currentStore = readCopilotStore();
+    const currentThread = currentStore.threads.find((t) => t.id === currentStore.activeThreadId) ?? null;
+    const threadId = currentThread?.id ?? `t-${crypto.randomUUID()}`;
+    const priorMessages = currentThread?.messages ?? [];
     const history = priorMessages
       .filter((m) => m.content.trim())
       .slice(-6)
       .map((m) => ({ role: m.role, content: m.content }));
     const updatedWithUser: CopilotThread = {
       id: threadId,
-      title: activeThread?.title || makeTitle(query),
+      title: currentThread?.title || makeTitle(query),
       updatedAt: now,
       clientId: activeClientId ?? null,
       messages: [...priorMessages, userMsg, placeholderMsg],
     };
     const nextThreads = [
       updatedWithUser,
-      ...store.threads.filter((t) => t.id !== threadId),
+      ...currentStore.threads.filter((t) => t.id !== threadId),
     ].slice(0, 30);
-    commitStore({ activeThreadId: threadId, threads: nextThreads });
+    setStore({ activeThreadId: threadId, threads: nextThreads });
+    writeCopilotStore({ activeThreadId: threadId, threads: nextThreads });
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -242,7 +246,13 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
       if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
     }
-  };
+  }, [activeClientId, busy, input]);
+
+  useEffect(() => {
+    if (!copilotRequest || copilotRequest.id === handledRequestRef.current || busy) return;
+    handledRequestRef.current = copilotRequest.id;
+    void handleSend(copilotRequest.prompt);
+  }, [copilotRequest, busy, handleSend]);
 
   return (
     <AssistantPanel

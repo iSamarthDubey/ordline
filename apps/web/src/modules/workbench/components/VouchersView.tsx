@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Pencil, Plus, XCircle } from "lucide-react";
+import { CheckCheck, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
@@ -66,7 +66,7 @@ function ledgerSummary(row: VoucherResponse): string {
 }
 
 export function VouchersView() {
-  const { activeClientId } = useClientWorkspace();
+  const { activeClientId, openCopilot } = useClientWorkspace();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
@@ -319,20 +319,39 @@ export function VouchersView() {
         key: "actions",
         label: workbenchCopy.colActions,
         align: "right",
-        render: (row) =>
-          row.status === "draft" ? (
+        render: (row) => (
+          <HStack gap={1} justify="end">
             <Button
               variant="ghost"
               size="sm"
-              icon={<Pencil size={14} aria-hidden="true" />}
-              onClick={() => openEditModal(row)}
+              icon={<Sparkles size={14} aria-hidden="true" />}
+              onClick={() => {
+                const flags = row.audit_flags_json
+                  .map((f) => String(f.clause ?? ""))
+                  .filter(Boolean)
+                  .join(", ");
+                openCopilot(
+                  `Explain the accounting ledger, GST ITC eligibility, and TDS applicability for voucher "${row.narration}" (Amount: ₹${primaryAmount(row)}, Current Ledger: ${ledgerSummary(row)}${flags ? `, Audit Flags: ${flags}` : ""}).`,
+                );
+              }}
             >
-              {workbenchCopy.editLedgerAction}
+              {workbenchCopy.askAiRowAction}
             </Button>
-          ) : null,
+            {row.status === "draft" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Pencil size={14} aria-hidden="true" />}
+                onClick={() => openEditModal(row)}
+              >
+                {workbenchCopy.editLedgerAction}
+              </Button>
+            ) : null}
+          </HStack>
+        ),
       },
     ],
-    [],
+    [openCopilot],
   );
 
   if (activeClientId === null) {

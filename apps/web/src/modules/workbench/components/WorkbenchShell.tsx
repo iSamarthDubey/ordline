@@ -107,10 +107,11 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
     financialYear,
     quarter,
     refreshClients,
+    copilotOpen,
+    setCopilotOpen,
   } = useClientWorkspace();
 
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
-  const [copilotOpen, setCopilotOpen] = useState(false);
   const [newClientOpen, setNewClientOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [clientName, setClientName] = useState("");
@@ -210,7 +211,7 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
               size="sm"
               variant={copilotOpen ? "primary" : "secondary"}
               icon={<Sparkles size={14} aria-hidden="true" />}
-              onClick={() => setCopilotOpen((prev) => !prev)}
+              onClick={() => setCopilotOpen(!copilotOpen)}
             >
               {workbenchCopy.copilotToggle}
             </Button>

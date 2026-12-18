@@ -366,4 +366,11 @@ export const workbenchCopy = {
   copilotNewChatAction: "New Chat",
   copilotHistoryAction: "History",
   copilotSourcesLabel: "Sources",
+  askAiRowAction: "Ask AI",
+  askAiExplainAction: "Explain & Fix",
+  closePipelineTitle: "Client Close Workflow",
+  closeStepSetup: "1. Client & Ledgers",
+  closeStepIntake: "2. Data Intake",
+  closeStepQueue: "3. Ledger Queue",
+  closeStepFilings: "4. GST & Audit",
 } as const;
