@@ -18,7 +18,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
+from src.core.config import get_settings
 from src.core.db import Base
+
+_settings = get_settings()
 
 
 class RagKnowledgeChunk(Base):
@@ -39,7 +42,11 @@ class RagKnowledgeChunk(Base):
     context_header: Mapped[str] = mapped_column(String(300), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     contextualized_text: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(1536), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(_settings.EMBEDDING_DIM), nullable=False)
+    embedding_model: Mapped[str] = mapped_column(
+        String(120), nullable=False, default=_settings.EMBEDDING_MODEL
+    )
+    pack_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     search_tsv: Mapped[str] = mapped_column(TSVECTOR, nullable=False)
     metadata_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

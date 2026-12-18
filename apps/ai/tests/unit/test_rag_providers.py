@@ -5,11 +5,15 @@ import json
 import httpx
 import pytest
 
+from src.core.config import Settings
 from src.modules.rag.providers import (
     CohereCompatibleReranker,
+    FastEmbedProvider,
+    HashedBoWEmbeddingProvider,
     LexicalFallbackReranker,
     OpenAICompatibleEmbeddingProvider,
     ProviderError,
+    build_rag_providers,
 )
 
 
@@ -82,3 +86,43 @@ async def test_lexical_fallback_reranker_scores_overlap() -> None:
         "ZOMATO MEDIA staff lunch", ["Zomato Media Pvt Ltd", "HDFC Interest"]
     )
     assert scores[0] > scores[1]
+
+
+def test_build_rag_providers_forbids_hashed_bow_in_production() -> None:
+    settings = Settings(ENVIRONMENT="production", EMBEDDING_PROVIDER="hashed_bow")
+    with pytest.raises(ProviderError, match="forbidden"):
+        build_rag_providers(settings)
+
+
+def test_build_rag_providers_requires_api_key_for_openai_in_production() -> None:
+    settings = Settings(
+        ENVIRONMENT="production",
+        EMBEDDING_PROVIDER="openai_compat",
+        EMBEDDING_API_KEY="",
+    )
+    with pytest.raises(ProviderError, match="EMBEDDING_API_KEY"):
+        build_rag_providers(settings)
+
+
+def test_build_rag_providers_defaults_to_fastembed_384() -> None:
+    settings = Settings(ENVIRONMENT="production")
+    embedder, _ = build_rag_providers(settings)
+    assert isinstance(embedder, FastEmbedProvider)
+    assert embedder.expected_dim == 384
+    assert embedder.model_name == "BAAI/bge-small-en-v1.5"
+
+
+def test_hashed_bow_allowed_in_test_environment() -> None:
+    settings = Settings(ENVIRONMENT="test", EMBEDDING_PROVIDER="hashed_bow")
+    embedder, _ = build_rag_providers(settings)
+    assert isinstance(embedder, HashedBoWEmbeddingProvider)
+
+
+def test_build_rag_providers_requires_reranker_key_in_production() -> None:
+    settings = Settings(
+        ENVIRONMENT="production",
+        RERANKER_PROVIDER="cohere_compat",
+        RERANKER_API_KEY="",
+    )
+    with pytest.raises(ProviderError, match="RERANKER_API_KEY"):
+        build_rag_providers(settings)

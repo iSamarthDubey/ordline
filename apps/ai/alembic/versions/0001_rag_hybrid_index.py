@@ -7,6 +7,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
 
 from alembic import op
+from src.core.config import get_settings
 
 revision: str = "0001_rag_hybrid_index"
 down_revision: str | None = None
@@ -15,6 +16,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    settings = get_settings()
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     op.create_table(
         "rag_knowledge_chunks",
@@ -27,7 +29,14 @@ def upgrade() -> None:
         sa.Column("context_header", sa.String(length=300), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("contextualized_text", sa.Text(), nullable=False),
-        sa.Column("embedding", Vector(1536), nullable=False),
+        sa.Column("embedding", Vector(settings.EMBEDDING_DIM), nullable=False),
+        sa.Column(
+            "embedding_model",
+            sa.String(length=120),
+            nullable=False,
+            server_default=settings.EMBEDDING_MODEL,
+        ),
+        sa.Column("pack_version", sa.String(length=40), nullable=True),
         sa.Column("search_tsv", postgresql.TSVECTOR(), nullable=False),
         sa.Column("metadata_json", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False),
