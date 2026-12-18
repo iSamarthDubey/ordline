@@ -12,10 +12,38 @@ from src.modules.rag.protocols import RagCandidate, RagSearchResult
 
 _PAN_RE = re.compile(r"\b([A-Z]{5})([0-9]{4})([A-Z])\b")
 _ACC_RE = re.compile(r"\b([0-9]{6,14})([0-9]{4})\b")
+_WORD_RE = re.compile(r"[a-z0-9]+")
 
 
 def _mask_narration(text: str) -> str:
     return _ACC_RE.sub(r"XXXXXX\2", _PAN_RE.sub(r"XXXXX\2\3", text))
+
+
+def _select_candidate_ledgers(
+    available_ledgers: tuple[str, ...],
+    masked_narration: str,
+    rag_candidates: tuple[RagCandidate, ...],
+    limit: int = 150,
+) -> list[str]:
+    """Rank ledgers by RAG evidence and narration token overlap instead of blind slicing."""
+    if len(available_ledgers) <= limit:
+        return list(available_ledgers)
+
+    rag_ledgers = {
+        str(c.metadata.get("tally_ledger", "")).strip()
+        for c in rag_candidates
+        if c.metadata.get("tally_ledger")
+    }
+    narration_tokens = set(_WORD_RE.findall(masked_narration.lower()))
+
+    def _rank_key(item: tuple[int, str]) -> tuple[int, int, int]:
+        idx, name = item
+        in_rag = 1 if name in rag_ledgers else 0
+        overlap = len(narration_tokens & set(_WORD_RE.findall(name.lower())))
+        return (-in_rag, -overlap, idx)
+
+    ranked = sorted(enumerate(available_ledgers), key=_rank_key)
+    return [name for _, name in ranked[:limit]]
 
 
 class _StrictModel(BaseModel):
@@ -115,11 +143,14 @@ class OpenAICompatibleClassifier:
         context_lines = [
             f"- [{c.scope}#{c.chunk_id}] {c.content}" for c in rag_candidates
         ]
+        candidate_ledgers = _select_candidate_ledgers(
+            available_ledgers, masked_narration, rag_candidates
+        )
         user_payload = {
             "voucher_type": voucher_type,
             "amount_inr": str(amount),
             "masked_narration": masked_narration,
-            "allowed_tally_ledgers": list(available_ledgers[:200]),
+            "allowed_tally_ledgers": candidate_ledgers,
             "rag_evidence": context_lines,
         }
         system_msg = (

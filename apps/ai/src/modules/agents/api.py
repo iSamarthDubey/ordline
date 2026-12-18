@@ -23,9 +23,15 @@ def _classifier_agent(
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> VoucherClassifierAgent:
-    embedder, reranker = build_rag_providers(settings)
+    try:
+        embedder, reranker = build_rag_providers(settings)
+    except Exception as err:
+        raise HTTPException(status_code=503, detail=str(err)) from err
     rag = HybridRagService(
-        db, embedder, reranker, min_confidence=settings.RAG_MIN_CONFIDENCE
+        db,
+        embedder,
+        reranker,
+        min_confidence=settings.RAG_MIN_CONFIDENCE,
     )
     has_local_llm = "127.0.0.1" in settings.LLM_BASE_URL or "localhost" in settings.LLM_BASE_URL
     llm = (
@@ -33,11 +39,17 @@ def _classifier_agent(
             base_url=settings.LLM_BASE_URL,
             api_key=settings.LLM_API_KEY,
             model=settings.LLM_MODEL,
+            timeout=settings.LLM_TIMEOUT_SECONDS,
         )
         if (settings.LLM_API_KEY or has_local_llm)
         else None
     )
-    return VoucherClassifierAgent(rag, llm)
+    return VoucherClassifierAgent(
+        rag,
+        llm,
+        rag_direct_threshold=settings.CLASSIFIER_RAG_DIRECT_THRESHOLD,
+        review_threshold=settings.CLASSIFIER_REVIEW_THRESHOLD,
+    )
 
 
 @router.post("/classify-bank-row", response_model=ClassificationDecision)
