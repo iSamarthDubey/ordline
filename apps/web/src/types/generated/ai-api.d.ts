@@ -318,6 +318,8 @@ export interface components {
              * @default 1200
              */
             max_chars?: number;
+            /** Knowledge Document Version Id */
+            knowledge_document_version_id?: number | null;
         };
         /** KnowledgePackStatusResponse */
         KnowledgePackStatusResponse: {
@@ -548,7 +550,9 @@ export interface operations {
     ingest_chunks_api_v1_rag_ingest_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -581,7 +585,9 @@ export interface operations {
     ingest_statutory_markdown_api_v1_rag_ingest_markdown_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -614,7 +620,9 @@ export interface operations {
     record_mapping_feedback_api_v1_rag_feedback_mapping_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -647,7 +655,9 @@ export interface operations {
     search_rag_api_v1_rag_search_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -684,6 +694,7 @@ export interface operations {
                 "x-llm-api-key"?: string | null;
                 "x-llm-base-url"?: string | null;
                 "x-llm-model"?: string | null;
+                authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -721,6 +732,7 @@ export interface operations {
                 "x-llm-api-key"?: string | null;
                 "x-llm-base-url"?: string | null;
                 "x-llm-model"?: string | null;
+                authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -754,7 +766,9 @@ export interface operations {
     get_knowledge_pack_status_api_v1_rag_packs_status_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -769,12 +783,23 @@ export interface operations {
                     "application/json": components["schemas"]["KnowledgePackStatusResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     sync_knowledge_pack_api_v1_rag_packs_sync_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                authorization?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -808,6 +833,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                authorization?: string | null;
                 "x-llm-api-key"?: string | null;
                 "x-llm-base-url"?: string | null;
                 "x-llm-model"?: string | null;
@@ -847,6 +873,7 @@ export interface operations {
             header?: {
                 "x-llm-api-key"?: string | null;
                 "x-llm-base-url"?: string | null;
+                authorization?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -880,6 +907,7 @@ export interface operations {
                 "x-llm-api-key"?: string | null;
                 "x-llm-base-url"?: string | null;
                 "x-llm-model"?: string | null;
+                authorization?: string | null;
             };
             path?: never;
             cookie?: never;
