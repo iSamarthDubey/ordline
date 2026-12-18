@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 2
+          fetch-depth: 1
           persist-credentials: false
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -31,12 +31,9 @@ jobs:
         working-directory: apps/ai
         run: python -m pip install -e .
 
-      - name: Detect changed packs, build, and publish GitHub Releases
+      - name: Build and publish unreleased Knowledge Packs
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
           ENVIRONMENT: production
           EMBEDDING_PROVIDER: fastembed
@@ -48,20 +45,10 @@ jobs:
           from pathlib import Path
 
           root = Path("knowledge-packs")
-          all_packs = sorted(p.parent for p in root.glob("*/manifest.json"))
-
-          if os.environ["EVENT_NAME"] == "push" and os.environ.get("BEFORE_SHA", "").strip("0"):
-              changed = subprocess.check_output(
-                  ["git", "diff", "--name-only", os.environ["BEFORE_SHA"], os.environ["HEAD_SHA"], "--", "knowledge-packs"],
-                  text=True,
-              ).splitlines()
-              changed_top = {Path(f).parts[1] for f in changed if len(Path(f).parts) >= 2}
-              target_packs = [p for p in all_packs if p.name in changed_top]
-          else:
-              target_packs = all_packs
+          target_packs = sorted(p.parent for p in root.glob("*/manifest.json"))
 
           if not target_packs:
-              print("No knowledge packs changed; skipping.")
+              print("No knowledge packs found; skipping.")
               raise SystemExit(0)
 
           for pack_dir in target_packs:
