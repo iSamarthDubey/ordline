@@ -1,92 +1,241 @@
-"""Versioned Knowledge Pack loader (`manifest.json` + `<domain>/<topic>/SKILL.md`)."""
+"""Versioned Knowledge Pack loader, pre-embedder, and idempotent DB sync."""
 
+from __future__ import annotations
+
+import argparse
+import asyncio
+import gzip
+import hashlib
 import json
+import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import update
 
 from src.modules.rag.chunker import chunk_markdown_document
-from src.modules.rag.engine import build_contextual_text, compute_chunk_digest
-from src.modules.rag.protocols import RagChunkInput
+from src.modules.rag.engine import build_contextual_text, compute_chunk_digest, derive_scope_key
+from src.modules.rag.models import RagKnowledgeChunk
+from src.modules.rag.protocols import EmbeddingProvider, RagChunkInput
+
+if TYPE_CHECKING:
+    from src.modules.rag.service import HybridRagService, RagIngestSummary
 
 
-class PackManifest(BaseModel):
-    """Validated metadata contract for a statutory Knowledge Pack release."""
+class KnowledgePackManifest(BaseModel):
+    """Immutable metadata describing a versioned statutory Knowledge Pack."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(frozen=True, extra="ignore")
 
-    pack_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
-    version: str = Field(pattern=r"^[0-9]{4}\.[0-9]{2}\.[0-9]+$")
-    channel: Literal["stable", "beta"] = "stable"
+    pack_id: str = Field(min_length=1, max_length=80)
+    version: str = Field(min_length=1, max_length=40)
+    channel: str = Field(default="stable", min_length=1, max_length=32)
     embedding_model: str = Field(min_length=1, max_length=120)
     embedding_dim: int = Field(gt=0)
-    min_app_version: str = Field(min_length=1, max_length=32)
+    min_app_version: str = Field(default="0.1.0")
     sha256: str = ""
     changelog: tuple[str, ...] = ()
-    domains: tuple[str, ...] = Field(min_length=1)
+    domains: tuple[str, ...] = ()
 
 
-class LoadedKnowledgePack(BaseModel):
-    """Parsed, chunked, and digest-indexed Knowledge Pack ready for DB sync."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    manifest: PackManifest
-    skill_files_count: int = Field(ge=1)
-    chunks: tuple[RagChunkInput, ...]
-    active_digests: tuple[str, ...]
-
-
-def load_knowledge_pack(pack_dir: Path) -> LoadedKnowledgePack:
-    """Load `manifest.json` and all `SKILL.md` files from a versioned pack directory."""
+def load_pack_chunks(pack_dir: Path) -> tuple[KnowledgePackManifest, list[RagChunkInput]]:
+    """Read manifest.json and chunk all SKILL.md files inside a Knowledge Pack directory."""
     manifest_path = pack_dir / "manifest.json"
-    if not manifest_path.is_file():
-        raise ValueError(f"Knowledge pack manifest not found: {manifest_path}")
-
-    raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest = PackManifest.model_validate(raw_manifest)
-
-    skill_files = sorted(pack_dir.rglob("SKILL.md"))
-    if not skill_files:
-        raise ValueError(f"No SKILL.md files found in knowledge pack '{manifest.pack_id}'.")
-
+    manifest = KnowledgePackManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
     chunks: list[RagChunkInput] = []
-    digests: list[str] = []
-    allowed_domains = set(manifest.domains)
-
-    for skill_path in skill_files:
-        rel = skill_path.relative_to(pack_dir)
-        domain = rel.parts[0] if len(rel.parts) >= 2 else "general"
-        if domain not in allowed_domains:
-            raise ValueError(
-                f"Skill '{rel.as_posix()}' uses undeclared domain '{domain}' "
-                f"for pack '{manifest.pack_id}'."
+    for skill_file in sorted(pack_dir.rglob("SKILL.md")):
+        rel = skill_file.relative_to(pack_dir).as_posix()
+        domain = rel.split("/", 1)[0].upper()
+        markdown_text = skill_file.read_text(encoding="utf-8")
+        chunks.extend(
+            chunk_markdown_document(
+                source_name=f"{manifest.pack_id}/{rel}",
+                markdown_text=markdown_text,
+                act_name=f"India {domain} ({manifest.version})",
             )
-        source_name = f"{manifest.pack_id}/{rel.as_posix()}"
-        parsed = chunk_markdown_document(
-            source_name=source_name,
-            markdown_text=skill_path.read_text(encoding="utf-8"),
-            act_name=domain.upper(),
         )
-        for item in parsed:
-            tagged_meta = {
-                **item.metadata,
-                "pack_id": manifest.pack_id,
-                "pack_version": manifest.version,
-                "domain": domain,
-            }
-            tagged = item.model_copy(update={"metadata": tagged_meta})
-            contextualized = build_contextual_text(tagged.context_header, tagged.content)
-            digests.append(compute_chunk_digest("statutory_law", contextualized))
-            chunks.append(tagged)
+    return manifest, chunks
 
-    if not chunks:
-        raise ValueError(f"Knowledge pack '{manifest.pack_id}' produced zero chunks.")
 
-    return LoadedKnowledgePack(
-        manifest=manifest,
-        skill_files_count=len(skill_files),
-        chunks=tuple(chunks),
-        active_digests=tuple(dict.fromkeys(digests)),
+async def build_preembedded_pack(
+    pack_dir: Path,
+    output_file: Path,
+    embedder: EmbeddingProvider,
+) -> KnowledgePackManifest:
+    """Pre-embed a Knowledge Pack once at release time into a .jsonl.gz artifact."""
+    manifest, chunks = load_pack_chunks(pack_dir)
+    embedder_model = getattr(embedder, "model_name", None)
+    if embedder_model and embedder_model != manifest.embedding_model:
+        raise ValueError(
+            f"Embedder model {embedder_model!r} != pack manifest {manifest.embedding_model!r}."
+        )
+    contextualized = [build_contextual_text(c.context_header, c.content) for c in chunks]
+    vectors = await embedder.embed_documents(contextualized)
+
+    lines: list[str] = []
+    for chunk, vec in zip(chunks, vectors, strict=True):
+        if len(vec) != manifest.embedding_dim:
+            raise ValueError(
+                f"Vector dim {len(vec)} != pack manifest {manifest.embedding_dim}."
+            )
+        record = {**chunk.model_dump(mode="json"), "embedding": vec}
+        lines.append(json.dumps(record, separators=(",", ":"), sort_keys=True))
+
+    raw_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(output_file, "wb") as gz:
+        gz.write(raw_bytes)
+    return manifest.model_copy(update={"sha256": digest})
+
+
+async def sync_pack_to_db(
+    service: HybridRagService,
+    *,
+    pack_dir: Path | None = None,
+    preembedded_file: Path | None = None,
+    manifest: KnowledgePackManifest | None = None,
+) -> RagIngestSummary:
+    """Idempotently install/update a Knowledge Pack and deactivate superseded chunks."""
+    if preembedded_file is not None:
+        if manifest is None:
+            raise ValueError("manifest is required when syncing a preembedded_file.")
+        with gzip.open(preembedded_file, "rb") as gz:
+            raw_bytes = gz.read()
+        if manifest.sha256 and hashlib.sha256(raw_bytes).hexdigest() != manifest.sha256:
+            raise ValueError("Pre-embedded pack SHA-256 verification failed.")
+        chunks: list[RagChunkInput] = []
+        vectors: list[list[float]] = []
+        for line in raw_bytes.decode("utf-8").splitlines():
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            vectors.append(item.pop("embedding"))
+            chunks.append(RagChunkInput.model_validate(item))
+        summary = await service.ingest(
+            chunks, pack_version=manifest.version, precomputed_vectors=vectors
+        )
+    elif pack_dir is not None:
+        manifest, chunks = load_pack_chunks(pack_dir)
+        summary = await service.ingest(chunks, pack_version=manifest.version)
+    else:
+        raise ValueError("Provide either pack_dir or preembedded_file.")
+
+    active_digests = {
+        compute_chunk_digest(
+            derive_scope_key(c.scope, c.client_id),
+            build_contextual_text(c.context_header, c.content),
+        )
+        for c in chunks
+    }
+    prefix = f"{manifest.pack_id}/%"
+    result = await service.db.execute(
+        update(RagKnowledgeChunk)
+        .where(
+            RagKnowledgeChunk.scope == "statutory_law",
+            RagKnowledgeChunk.source_name.like(prefix),
+            RagKnowledgeChunk.content_sha256.notin_(active_digests),
+            RagKnowledgeChunk.is_active.is_(True),
+        )
+        .values(is_active=False)
     )
+    await service.db.commit()
+    deactivated = int(getattr(result, "rowcount", 0) or 0)
+    return summary.model_copy(update={"deactivated": deactivated})
+
+
+async def sync_pack_from_url(
+    service: HybridRagService,
+    release_base_url: str,
+    *,
+    timeout: float = 60.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> RagIngestSummary:
+    """Download manifest.json + .pack.jsonl.gz from a release URL, verify SHA-256, and sync."""
+    base = release_base_url.rstrip("/")
+    async with httpx.AsyncClient(
+        timeout=timeout, transport=transport, follow_redirects=True
+    ) as client:
+        manifest_resp = await client.get(f"{base}/manifest.json")
+        manifest_resp.raise_for_status()
+        manifest = KnowledgePackManifest.model_validate(manifest_resp.json())
+        if not manifest.sha256:
+            raise ValueError("Release manifest.json must include a non-empty sha256.")
+
+        artifact_name = f"{manifest.pack_id}-{manifest.version}.pack.jsonl.gz"
+        pack_resp = await client.get(f"{base}/{artifact_name}")
+        pack_resp.raise_for_status()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        pack_path = Path(tmp) / artifact_name
+        pack_path.write_bytes(pack_resp.content)
+        return await sync_pack_to_db(service, preembedded_file=pack_path, manifest=manifest)
+
+
+async def _cli_async(args: argparse.Namespace) -> None:
+    from src.core.config import get_settings
+    from src.core.db import SessionLocal
+    from src.modules.rag.providers import build_rag_providers
+    from src.modules.rag.service import HybridRagService
+
+    settings = get_settings()
+    embedder, reranker = build_rag_providers(settings)
+
+    if args.command == "build":
+        pack_dir = Path(args.pack_dir)
+        out_dir = Path(args.out_dir)
+        manifest = KnowledgePackManifest.model_validate_json(
+            (pack_dir / "manifest.json").read_text(encoding="utf-8")
+        )
+        artifact = out_dir / f"{manifest.pack_id}-{manifest.version}.pack.jsonl.gz"
+        built = await build_preembedded_pack(pack_dir, artifact, embedder)
+        (out_dir / "manifest.json").write_text(
+            built.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"Built {artifact} (sha256={built.sha256})")
+        return
+
+    async with SessionLocal() as db:
+        service = HybridRagService(
+            db, embedder, reranker, min_confidence=settings.RAG_MIN_CONFIDENCE
+        )
+        if args.release_url:
+            summary = await sync_pack_from_url(service, args.release_url)
+        elif args.preembedded_file:
+            manifest = KnowledgePackManifest.model_validate_json(
+                Path(args.manifest).read_text(encoding="utf-8")
+            )
+            summary = await sync_pack_to_db(
+                service, preembedded_file=Path(args.preembedded_file), manifest=manifest
+            )
+        else:
+            summary = await sync_pack_to_db(service, pack_dir=Path(args.pack_dir))
+        print(f"Synced {summary.unique_processed} chunks (deactivated={summary.deactivated}).")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build or sync Ordline Knowledge Packs.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    build_p = sub.add_parser("build", help="Pre-embed a pack into .pack.jsonl.gz + manifest.json")
+    build_p.add_argument("--pack-dir", required=True)
+    build_p.add_argument("--out-dir", required=True)
+
+    sync_p = sub.add_parser("sync", help="Install/update a pack into AI_DB")
+    sync_p.add_argument("--pack-dir")
+    sync_p.add_argument("--preembedded-file")
+    sync_p.add_argument("--manifest")
+    sync_p.add_argument("--release-url")
+
+    args = parser.parse_args()
+    if args.command == "sync" and not (args.pack_dir or args.preembedded_file or args.release_url):
+        parser.error("sync requires --pack-dir, --preembedded-file, or --release-url")
+    if args.command == "sync" and args.preembedded_file and not args.manifest:
+        parser.error("--preembedded-file requires --manifest")
+    asyncio.run(_cli_async(args))
+
+
+if __name__ == "__main__":
+    main()
