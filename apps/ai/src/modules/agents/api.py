@@ -4,7 +4,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings, get_settings, resolve_llm_config
@@ -125,3 +125,93 @@ async def list_llm_models(
         }
     )
     return LlmModelsResponse(base_url=llm_cfg.base_url, models=model_ids)
+
+
+class OcrImagesRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    images: list[str] = Field(min_length=1, max_length=5)
+    document_hint: str = Field(default="invoice", min_length=1, max_length=40)
+
+
+class OcrImagesResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    extracted_text: str
+    pages_processed: int
+
+
+@router.post("/ocr-images", response_model=OcrImagesResponse)
+async def ocr_images(
+    body: OcrImagesRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_llm_api_key: Annotated[str | None, Header()] = None,
+    x_llm_base_url: Annotated[str | None, Header()] = None,
+    x_llm_model: Annotated[str | None, Header()] = None,
+) -> OcrImagesResponse:
+    """Transcribe text from scanned PDF pages or invoice images using a Vision LLM."""
+    try:
+        llm_cfg = resolve_llm_config(
+            settings,
+            api_key_override=x_llm_api_key,
+            base_url_override=x_llm_base_url,
+            model_override=x_llm_model,
+        )
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+
+    if not llm_cfg.enabled:
+        raise HTTPException(
+            status_code=422,
+            detail="Scanned PDF/image OCR requires an AI provider configured in Settings.",
+        )
+
+    for img in body.images:
+        if not img.startswith("data:image/"):
+            raise HTTPException(
+                status_code=422, detail="Each image must be a base64 data:image/* URI."
+            )
+
+    content_parts: list[dict[str, object]] = [
+        {
+            "type": "text",
+            "text": (
+                f"Transcribe all readable text from this {body.document_hint} accurately. "
+                "Include Supplier Name, Supplier GSTIN, Invoice No, Invoice Date, Taxable Value, "
+                "IGST, CGST, SGST, Total Invoice Value, and line items verbatim as plain text. "
+                "Do not invent missing numbers or add markdown commentary."
+            ),
+        },
+        *[
+            {"type": "image_url", "image_url": {"url": img_uri}}
+            for img_uri in body.images
+        ],
+    ]
+
+    url = f"{llm_cfg.base_url.rstrip('/')}/chat/completions"
+    headers = {"Authorization": f"Bearer {llm_cfg.api_key}"} if llm_cfg.api_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=max(settings.LLM_TIMEOUT_SECONDS, 45.0)) as client:
+            resp = await client.post(
+                url,
+                headers=headers,
+                json={
+                    "model": llm_cfg.model,
+                    "temperature": 0.0,
+                    "messages": [{"role": "user", "content": content_parts}],
+                },
+            )
+            resp.raise_for_status()
+            raw_text = resp.json()["choices"][0]["message"].get("content")
+            extracted = str(raw_text or "").strip()
+    except httpx.HTTPStatusError as err:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Vision OCR provider rejected request ({err.response.status_code}).",
+        ) from err
+    except httpx.HTTPError as err:
+        raise HTTPException(status_code=502, detail=f"Vision OCR unreachable: {err}") from err
+
+    if not extracted:
+        raise HTTPException(status_code=422, detail="Vision OCR returned empty text.")
+    return OcrImagesResponse(extracted_text=extracted, pages_processed=len(body.images))

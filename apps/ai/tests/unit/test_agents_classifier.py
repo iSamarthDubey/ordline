@@ -250,3 +250,61 @@ async def test_openai_compatible_classifier_parses_json_response() -> None:
     assert out.tally_ledger == "Rent Expense"
     assert out.tds_section == "194I_LAND"
     assert "/api/v1/agents/classify-bank-row" in app.openapi()["paths"]
+
+
+def test_ocr_images_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from src.main import app
+    from src.modules.agents import api as agents_api
+
+    class _FakeResp:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, object]:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "Supplier: Acme Corp\nInvoice No: INV-99\nTotal: 1180.00"
+                        }
+                    }
+                ]
+            }
+
+    class _FakeClient:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> "_FakeClient":
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            return None
+
+        async def post(self, _url: str, **_kwargs: object) -> _FakeResp:
+            return _FakeResp()
+
+    monkeypatch.setattr(agents_api.httpx, "AsyncClient", _FakeClient)
+    client = TestClient(app)
+    no_key = client.post(
+        "/api/v1/agents/ocr-images", json={"images": ["data:image/png;base64,AA=="]}
+    )
+    assert no_key.status_code == 422
+
+    bad_uri = client.post(
+        "/api/v1/agents/ocr-images",
+        headers={"X-LLM-API-Key": "sk-test"},
+        json={"images": ["https://example.com/a.png"]},
+    )
+    assert bad_uri.status_code == 422
+
+    ok = client.post(
+        "/api/v1/agents/ocr-images",
+        headers={"X-LLM-API-Key": "sk-test", "X-LLM-Model": "gpt-4o-mini"},
+        json={"images": ["data:image/png;base64,AA=="]},
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["pages_processed"] == 1
+    assert "INV-99" in ok.json()["extracted_text"]
