@@ -11,6 +11,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   "upgrade",
   "host",
   "content-length",
+  "expect",
 ]);
 
 function sanitizeUpstreamUrl(baseUrl: string, pathSegments: string[], search: string): URL {
