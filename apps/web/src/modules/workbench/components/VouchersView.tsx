@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Download, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { CheckCheck, ChevronDown, ChevronUp, Download, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
@@ -13,6 +13,8 @@ import {
   Card,
   CodeBadge,
   DataTable,
+  DetailField,
+  DetailGrid,
   EmptyState,
   FormField,
   FormModal,
@@ -27,6 +29,7 @@ import {
   Text,
   type DataColumn,
 } from "@/design-system";
+import { SplitViewReader } from "@/design-system/patterns/table/SplitViewReader";
 import {
   approveVouchers,
   createManualVoucher,
@@ -72,6 +75,7 @@ export function VouchersView() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [inspectedId, setInspectedId] = useState<number | null>(null);
   const [learnToken, setLearnToken] = useState("");
   const [learnLedger, setLearnLedger] = useState("");
   const [editingVoucher, setEditingVoucher] = useState<VoucherResponse | null>(null);
@@ -227,6 +231,25 @@ export function VouchersView() {
     );
   }, [vouchersQuery.data, search]);
 
+  const inspectedIndex = useMemo(
+    () => (inspectedId === null ? -1 : filtered.findIndex((item) => item.id === inspectedId)),
+    [filtered, inspectedId],
+  );
+  const inspectedVoucher = inspectedIndex >= 0 ? filtered[inspectedIndex] : null;
+
+  const stepInspected = useCallback(
+    (delta: number) => {
+      if (filtered.length === 0) return;
+      if (inspectedIndex < 0) {
+        setInspectedId(filtered[0].id);
+        return;
+      }
+      const nextIdx = Math.max(0, Math.min(filtered.length - 1, inspectedIndex + delta));
+      setInspectedId(filtered[nextIdx].id);
+    },
+    [filtered, inspectedIndex],
+  );
+
   const draftIds = useMemo(
     () => filtered.filter((row) => row.status === "draft").map((row) => row.id),
     [filtered],
@@ -264,19 +287,81 @@ export function VouchersView() {
     }
   };
 
-  const openEditModal = (row: VoucherResponse) => {
-    const idx = counterpartyIndex(row);
-    const currentLedger = row.lines_json[idx] ? String(row.lines_json[idx].ledger_name) : "";
-    setEditingVoucher(row);
-    setEditCounterparty(currentLedger);
-    setEditNarration(row.narration);
-  };
+  const openEditModal = useCallback(
+    (row: VoucherResponse) => {
+      const idx = counterpartyIndex(row);
+      const currentLedger = row.lines_json[idx] ? String(row.lines_json[idx].ledger_name) : "";
+      setEditingVoucher(row);
+      setEditCounterparty(currentLedger);
+      setEditNarration(row.narration);
+      if (!learnToken.trim()) {
+        const candidate = row.narration
+          .split(/[^A-Za-z0-9]+/)
+          .filter((w) => w.length >= 4 && !/^(NEFT|IMPS|RTGS|UPI|BANK|CASH|PAYMENT|RECEIPT)$/i.test(w))
+          .sort((a, b) => b.length - a.length)[0];
+        if (candidate) setLearnToken(candidate.toUpperCase());
+      }
+      if (!learnLedger.trim() && currentLedger) {
+        setLearnLedger(currentLedger);
+      }
+    },
+    [learnLedger, learnToken],
+  );
 
   const handleEditSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editCounterparty.trim()) return;
     updateMutation.mutate();
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (editingVoucher !== null || newVoucherOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        stepInspected(1);
+      } else if (key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        stepInspected(-1);
+      } else if (key === "a" && inspectedVoucher?.status === "draft") {
+        event.preventDefault();
+        approveMutation.mutate([inspectedVoucher.id]);
+        stepInspected(1);
+      } else if (key === "r" && inspectedVoucher?.status === "draft") {
+        event.preventDefault();
+        rejectMutation.mutate([inspectedVoucher.id]);
+        stepInspected(1);
+      } else if (key === "e" && inspectedVoucher?.status === "draft") {
+        event.preventDefault();
+        openEditModal(inspectedVoucher);
+      } else if (event.key === "Escape" && inspectedVoucher !== null) {
+        setInspectedId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    approveMutation,
+    editingVoucher,
+    inspectedVoucher,
+    newVoucherOpen,
+    openEditModal,
+    rejectMutation,
+    stepInspected,
+  ]);
 
   const columns: DataColumn<VoucherResponse>[] = useMemo(
     () => [
@@ -373,7 +458,7 @@ export function VouchersView() {
         ),
       },
     ],
-    [openCopilot],
+    [openCopilot, openEditModal],
   );
 
   if (activeClientId === null) {
@@ -463,28 +548,30 @@ export function VouchersView() {
               ]}
             />
           </HStack>
-          <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-            <FormField label={workbenchCopy.learnTokenLabel}>
-              <Input
-                value={learnToken}
-                placeholder={workbenchCopy.learnTokenPlaceholder}
-                onChange={(e) => setLearnToken(e.target.value)}
-              />
-            </FormField>
-            {ledgerOptions.length > 0 ? (
-              <Select
-                label={workbenchCopy.learnLedgerLabel}
-                value={learnLedger}
-                placeholder={workbenchCopy.bankLedgerPlaceholder}
-                options={ledgerOptions}
-                onChange={(e) => setLearnLedger(e.target.value)}
-              />
-            ) : (
-              <FormField label={workbenchCopy.learnLedgerLabel}>
-                <Input value={learnLedger} onChange={(e) => setLearnLedger(e.target.value)} />
+          {selectedIds.length > 0 && (
+            <Grid columns={{ base: 1, sm: 2 }} gap={3}>
+              <FormField label={workbenchCopy.learnTokenLabel}>
+                <Input
+                  value={learnToken}
+                  placeholder={workbenchCopy.learnTokenPlaceholder}
+                  onChange={(e) => setLearnToken(e.target.value)}
+                />
               </FormField>
-            )}
-          </Grid>
+              {ledgerOptions.length > 0 ? (
+                <Select
+                  label={workbenchCopy.learnLedgerLabel}
+                  value={learnLedger}
+                  placeholder={workbenchCopy.bankLedgerPlaceholder}
+                  options={ledgerOptions}
+                  onChange={(e) => setLearnLedger(e.target.value)}
+                />
+              ) : (
+                <FormField label={workbenchCopy.learnLedgerLabel}>
+                  <Input value={learnLedger} onChange={(e) => setLearnLedger(e.target.value)} />
+                </FormField>
+              )}
+            </Grid>
+          )}
         </Stack>
       </Card>
 
@@ -495,18 +582,134 @@ export function VouchersView() {
       {vouchersQuery.isLoading ? (
         <TableSkeleton />
       ) : (
-        <DataTable
-          columns={columns}
-          rows={filtered}
-          getRowKey={(row) => row.id}
-          selectedKeys={selectedIds}
-          isRowSelectable={(row) => row.status === "draft"}
-          onToggleRow={toggleRow}
-          onToggleAll={toggleAll}
-          selectAllLabel={workbenchCopy.colSelectAll}
-          emptyTitle={workbenchCopy.noDataTitle}
-          emptyDescription={workbenchCopy.noDataDescription}
-        />
+        <Grid columns={inspectedVoucher ? { base: 1, lg: 2 } : 1} gap={4}>
+          <DataTable
+            columns={columns}
+            rows={filtered}
+            getRowKey={(row) => row.id}
+            selectedKeys={selectedIds}
+            isRowSelectable={(row) => row.status === "draft"}
+            onRowClick={(row) => setInspectedId(row.id)}
+            onToggleRow={toggleRow}
+            onToggleAll={toggleAll}
+            selectAllLabel={workbenchCopy.colSelectAll}
+            emptyTitle={workbenchCopy.noDataTitle}
+            emptyDescription={workbenchCopy.noDataDescription}
+          />
+          {inspectedVoucher && (
+            <SplitViewReader
+              open
+              onClose={() => setInspectedId(null)}
+              title={`${inspectedVoucher.voucher_type} · ${inspectedVoucher.reference}`}
+              subtitle={`${inspectedVoucher.voucher_date} · ${inspectedVoucher.source_tier} (${formatPercent(inspectedVoucher.confidence)})`}
+              actions={
+                <HStack gap={2} justify="between" wrap className="w-full">
+                  <HStack gap={1}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<ChevronUp size={14} aria-hidden="true" />}
+                        disabled={inspectedIndex <= 0}
+                        onClick={() => stepInspected(-1)}
+                      >
+                        {workbenchCopy.voucherPrevShortcut}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<ChevronDown size={14} aria-hidden="true" />}
+                        disabled={inspectedIndex >= filtered.length - 1}
+                        onClick={() => stepInspected(1)}
+                      >
+                        {workbenchCopy.voucherNextShortcut}
+                      </Button>
+                  </HStack>
+                  {inspectedVoucher.status === "draft" && (
+                    <HStack gap={2} wrap>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Pencil size={14} aria-hidden="true" />}
+                        onClick={() => openEditModal(inspectedVoucher)}
+                      >
+                        {`${workbenchCopy.editLedgerAction} (E)`}
+                      </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<XCircle size={14} aria-hidden="true" />}
+                          loading={rejectMutation.isPending}
+                          onClick={() => {
+                            rejectMutation.mutate([inspectedVoucher.id]);
+                            stepInspected(1);
+                          }}
+                        >
+                          {workbenchCopy.voucherRejectShortcut}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={<CheckCheck size={14} aria-hidden="true" />}
+                          loading={approveMutation.isPending}
+                          onClick={() => {
+                            approveMutation.mutate([inspectedVoucher.id]);
+                            stepInspected(1);
+                          }}
+                        >
+                          {workbenchCopy.voucherApproveShortcut}
+                        </Button>
+                    </HStack>
+                  )}
+                </HStack>
+              }
+            >
+              <DetailGrid columns={2}>
+                <DetailField label={workbenchCopy.colAmount} value={primaryAmount(inspectedVoucher)} />
+                <DetailField label={workbenchCopy.colFlags} value={inspectedVoucher.status} />
+                <DetailField
+                  label={workbenchCopy.colCounterparty}
+                  value={ledgerSummary(inspectedVoucher)}
+                />
+                <DetailField label={workbenchCopy.colReference} value={inspectedVoucher.reference} />
+              </DetailGrid>
+
+              <Stack gap={1}>
+                <Text variant="label">{workbenchCopy.colNarration}</Text>
+                <Text variant="bodySm">{inspectedVoucher.narration}</Text>
+              </Stack>
+
+              <Stack gap={2}>
+                <Text variant="label">{workbenchCopy.voucherLinesTitle}</Text>
+                {inspectedVoucher.lines_json.map((line, idx) => (
+                  <HStack key={idx} justify="between" align="center">
+                    <Text variant="bodySm">{String(line.ledger_name)}</Text>
+                    <HStack gap={2}>
+                      <Badge variant={line.is_debit ? "info" : "neutral"}>
+                        {line.is_debit ? "Dr" : "Cr"}
+                      </Badge>
+                      <Text variant="label">{formatAmount(String(line.amount))}</Text>
+                    </HStack>
+                  </HStack>
+                ))}
+              </Stack>
+
+              {inspectedVoucher.audit_flags_json.length > 0 && (
+                <Stack gap={2}>
+                  <Text variant="label">{workbenchCopy.colFlags}</Text>
+                  {inspectedVoucher.audit_flags_json.map((flag, fIdx) => (
+                    <AlertBanner key={fIdx} variant="danger">
+                      {String(flag.clause ?? workbenchCopy.statusFailed)}
+                    </AlertBanner>
+                  ))}
+                </Stack>
+              )}
+
+              <Text variant="caption" tone="muted">
+                {workbenchCopy.voucherShortcutsHint}
+              </Text>
+            </SplitViewReader>
+          )}
+        </Grid>
       )}
 
       <FormModal

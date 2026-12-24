@@ -70,6 +70,7 @@ export function GstView() {
   const [gstr2bRecords, setGstr2bRecords] = useState<GSTInvoiceRecord[]>([]);
   const [purchaseLabel, setPurchaseLabel] = useState("");
   const [gstr2bLabel, setGstr2bLabel] = useState("");
+  const [showAdHocFiles, setShowAdHocFiles] = useState(false);
   const [report, setReport] = useState<GSTReconciliationReport | null>(null);
 
   const [outwardSupplies, setOutwardSupplies] = useState<OutwardSupplyRecord[]>([]);
@@ -230,76 +231,95 @@ export function GstView() {
           <Stack gap={4}>
             <Card>
               <Stack gap={4}>
-                <HStack gap={3} wrap align="center">
-                  <FileUploadTrigger
-                    accept=".csv,.json,text/csv,application/json"
-                    onFileSelect={(f) => {
-                      void handlePurchaseFile(f).catch((err) =>
-                        toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
-                      );
-                    }}
-                  >
-                    <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
-                      {workbenchCopy.uploadPurchaseCsvAction}
-                    </Button>
-                  </FileUploadTrigger>
-                  <FileUploadTrigger
-                    accept=".json,application/json"
-                    onFileSelect={(f) => {
-                      void handleGstr2bFile(f).catch((err) =>
-                        toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
-                      );
-                    }}
-                  >
-                    <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
-                      {workbenchCopy.uploadGstr2bFileAction}
-                    </Button>
-                  </FileUploadTrigger>
-                  <Text variant="bodySm" tone="muted">
-                    {purchaseLabel || gstr2bLabel
-                      ? `${purchaseLabel || "-"} / ${gstr2bLabel || "-"}`
-                      : workbenchCopy.noFileSelected}
-                  </Text>
-                </HStack>
-
-                <HStack justify="end" gap={2} wrap>
+                <HStack justify="between" gap={2} wrap>
                   <Button
-                    variant="secondary"
-                    icon={<Download size={16} aria-hidden="true" />}
-                    disabled={!gstin}
-                    onClick={() => void handleDownloadStoredExcel()}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowAdHocFiles((prev) => !prev)}
                   >
-                    {workbenchCopy.downloadStoredExcelLabel}
+                    {showAdHocFiles
+                      ? workbenchCopy.gstHideAdHocFilesAction
+                      : workbenchCopy.gstShowAdHocFilesAction}
                   </Button>
-                  {(purchaseRecords.length > 0 || gstr2bRecords.length > 0) && (
+                  <HStack gap={2} wrap>
                     <Button
                       variant="secondary"
                       icon={<Download size={16} aria-hidden="true" />}
                       disabled={!gstin}
-                      onClick={() => void handleDownloadUploadedExcel()}
+                      onClick={() => void handleDownloadStoredExcel()}
                     >
-                      {workbenchCopy.downloadExcelLabel}
+                      {workbenchCopy.downloadStoredExcelLabel}
                     </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    icon={<Play size={16} aria-hidden="true" />}
-                    loading={fileReconMutation.isPending}
-                    disabled={!gstin || (purchaseRecords.length === 0 && gstr2bRecords.length === 0)}
-                    onClick={() => fileReconMutation.mutate()}
-                  >
-                    {workbenchCopy.runUploadedGstr2bAction}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    icon={<Play size={16} aria-hidden="true" />}
-                    loading={vaultReconMutation.isPending}
-                    disabled={!gstin}
-                    onClick={() => vaultReconMutation.mutate()}
-                  >
-                    {workbenchCopy.runStoredGstr2bAction}
-                  </Button>
+                    <Button
+                      variant="primary"
+                      icon={<Play size={16} aria-hidden="true" />}
+                      loading={vaultReconMutation.isPending}
+                      disabled={!gstin}
+                      onClick={() => vaultReconMutation.mutate()}
+                    >
+                      {workbenchCopy.runStoredGstr2bAction}
+                    </Button>
+                  </HStack>
                 </HStack>
+
+                {showAdHocFiles && (
+                  <Stack gap={3}>
+                    <HStack gap={3} wrap align="center">
+                      <FileUploadTrigger
+                        accept=".csv,.json,text/csv,application/json"
+                        onFileSelect={(f) => {
+                          void handlePurchaseFile(f).catch((err) =>
+                            toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
+                          );
+                        }}
+                      >
+                        <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
+                          {workbenchCopy.uploadPurchaseCsvAction}
+                        </Button>
+                      </FileUploadTrigger>
+                      <FileUploadTrigger
+                        accept=".json,application/json"
+                        onFileSelect={(f) => {
+                          void handleGstr2bFile(f).catch((err) =>
+                            toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
+                          );
+                        }}
+                      >
+                        <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
+                          {workbenchCopy.uploadGstr2bFileAction}
+                        </Button>
+                      </FileUploadTrigger>
+                      <Text variant="bodySm" tone="muted">
+                        {purchaseLabel || gstr2bLabel
+                          ? `${purchaseLabel || "-"} / ${gstr2bLabel || "-"}`
+                          : workbenchCopy.noFileSelected}
+                      </Text>
+                    </HStack>
+
+                    <HStack justify="end" gap={2} wrap>
+                      {(purchaseRecords.length > 0 || gstr2bRecords.length > 0) && (
+                        <Button
+                          variant="secondary"
+                          icon={<Download size={16} aria-hidden="true" />}
+                          disabled={!gstin}
+                          onClick={() => void handleDownloadUploadedExcel()}
+                        >
+                          {workbenchCopy.downloadExcelLabel}
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        icon={<Play size={16} aria-hidden="true" />}
+                        loading={fileReconMutation.isPending}
+                        disabled={!gstin || (purchaseRecords.length === 0 && gstr2bRecords.length === 0)}
+                        onClick={() => fileReconMutation.mutate()}
+                      >
+                        {workbenchCopy.runUploadedGstr2bAction}
+                      </Button>
+                    </HStack>
+                  </Stack>
+                )}
               </Stack>
             </Card>
 

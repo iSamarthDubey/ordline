@@ -1,16 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Download,
   FileSpreadsheet,
   FileUp,
-  Plus,
   ReceiptText,
   Settings,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { useMemo } from "react";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
   Action,
@@ -19,19 +17,12 @@ import {
   Button,
   Card,
   CardHeader,
-  CodeBadge,
   DataTable,
-  DetailField,
-  DetailGrid,
   EmptyState,
-  FormField,
-  FormModal,
   Grid,
   HStack,
-  Input,
   MetricStrip,
   PageHeader,
-  Select,
   Stack,
   TableSkeleton,
   Text,
@@ -40,26 +31,13 @@ import {
 import {
   getPendingTallyBatch,
   listClientSummaries,
-  listMappingRules,
-  listTallyLedgers,
   listVouchers,
-  upsertMappingRule,
   type ClientSummaryResponse,
-  type MappingRuleResponse,
-  type TallyLedgerResponse,
 } from "@/modules/workbench/api";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
 
 export function OverviewView() {
   const { activeClientId, activeClient, setActiveClientId, period, error } = useClientWorkspace();
-  const queryClient = useQueryClient();
-
-  const [ruleOpen, setRuleOpen] = useState(false);
-  const [matchToken, setMatchToken] = useState("");
-  const [ruleLedger, setRuleLedger] = useState("");
-  const [ruleVoucherType, setRuleVoucherType] = useState("Payment");
-  const [ruleGstTreatment, setRuleGstTreatment] = useState("None");
-  const [ruleTdsSection, setRuleTdsSection] = useState("None");
 
   const summariesQuery = useQuery({
     queryKey: ["clients-summary"],
@@ -72,51 +50,11 @@ export function OverviewView() {
     enabled: activeClientId !== null,
   });
 
-  const rulesQuery = useQuery({
-    queryKey: ["mapping-rules", activeClientId],
-    queryFn: () => listMappingRules(activeClientId!),
-    enabled: activeClientId !== null,
-  });
-
-  const ledgersQuery = useQuery({
-    queryKey: ["tally-ledgers", activeClientId],
-    queryFn: () => listTallyLedgers(activeClientId!),
-    enabled: activeClientId !== null,
-  });
-
   const pendingTallyQuery = useQuery({
     queryKey: ["tally-pending", activeClientId],
     queryFn: () => getPendingTallyBatch(activeClientId!),
     enabled: activeClientId !== null,
   });
-
-  const createRuleMutation = useMutation({
-    mutationFn: () =>
-      upsertMappingRule(activeClientId!, {
-        match_token: matchToken.trim(),
-        ledger_name: ruleLedger.trim(),
-        voucher_type: ruleVoucherType,
-        gst_treatment: ruleGstTreatment.trim() || "None",
-        tds_section: ruleTdsSection.trim() || "None",
-      }),
-    onSuccess: async () => {
-      setRuleOpen(false);
-      setMatchToken("");
-      setRuleLedger("");
-      await queryClient.invalidateQueries({ queryKey: ["mapping-rules", activeClientId] });
-      await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
-      toast.success(workbenchCopy.ruleSavedToast);
-    },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    },
-  });
-
-  const handleRuleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!matchToken.trim() || !ruleLedger.trim()) return;
-    createRuleMutation.mutate();
-  };
 
   const handleDownloadXml = () => {
     const xml = pendingTallyQuery.data?.tally_xml;
@@ -130,7 +68,13 @@ export function OverviewView() {
     URL.revokeObjectURL(url);
   };
 
-  const summaries = useMemo(() => summariesQuery.data ?? [], [summariesQuery.data]);
+  const summaries = useMemo(() => {
+    const rows = summariesQuery.data ?? [];
+    return [...rows].sort((a, b) => {
+      const urgencyDiff = b.draft_count + b.queued_count - (a.draft_count + a.queued_count);
+      return urgencyDiff !== 0 ? urgencyDiff : a.id - b.id;
+    });
+  }, [summariesQuery.data]);
   const firmDrafts = useMemo(
     () => summaries.reduce((acc, row) => acc + row.draft_count, 0),
     [summaries],
@@ -172,16 +116,6 @@ export function OverviewView() {
         ),
       },
       {
-        key: "gstin",
-        label: workbenchCopy.colGstin,
-        render: (row) => <CodeBadge>{row.gstin ?? "-"}</CodeBadge>,
-      },
-      {
-        key: "tan",
-        label: workbenchCopy.colTan,
-        render: (row) => <CodeBadge>{row.tan ?? "-"}</CodeBadge>,
-      },
-      {
         key: "documents",
         label: workbenchCopy.colDocuments,
         align: "right",
@@ -217,83 +151,8 @@ export function OverviewView() {
           </Badge>
         ),
       },
-      {
-        key: "ledgers",
-        label: workbenchCopy.colLedgers,
-        align: "right",
-        render: (row) => <Text variant="bodySm">{String(row.ledger_count)}</Text>,
-      },
-      {
-        key: "rules",
-        label: workbenchCopy.colRules,
-        align: "right",
-        render: (row) => <Text variant="bodySm">{String(row.rule_count)}</Text>,
-      },
     ],
     [activeClientId],
-  );
-
-  const ruleColumns: DataColumn<MappingRuleResponse>[] = useMemo(
-    () => [
-      {
-        key: "token",
-        label: workbenchCopy.colMatchToken,
-        render: (row) => <CodeBadge>{row.match_token}</CodeBadge>,
-      },
-      {
-        key: "ledger",
-        label: workbenchCopy.colLedger,
-        render: (row) => <Text variant="label">{row.ledger_name}</Text>,
-      },
-      {
-        key: "type",
-        label: workbenchCopy.colType,
-        render: (row) => <Badge variant="neutral">{row.voucher_type}</Badge>,
-      },
-      {
-        key: "gst",
-        label: workbenchCopy.colGstTreatment,
-        render: (row) => <Text variant="bodySm">{row.gst_treatment}</Text>,
-      },
-      {
-        key: "tds",
-        label: workbenchCopy.colTdsSection,
-        render: (row) => <Text variant="bodySm">{row.tds_section}</Text>,
-      },
-      {
-        key: "hits",
-        label: workbenchCopy.colHits,
-        align: "right",
-        render: (row) => <Badge variant="info">{String(row.hit_count)}</Badge>,
-      },
-    ],
-    [],
-  );
-
-  const ledgerColumns: DataColumn<TallyLedgerResponse>[] = useMemo(
-    () => [
-      {
-        key: "ledger",
-        label: workbenchCopy.colLedger,
-        render: (row) => <Text variant="label">{row.ledger_name}</Text>,
-      },
-      {
-        key: "group",
-        label: workbenchCopy.colParentGroup,
-        render: (row) => <Badge variant="neutral">{row.parent_group}</Badge>,
-      },
-      {
-        key: "gstin",
-        label: workbenchCopy.colGstin,
-        render: (row) => <CodeBadge>{row.gstin ?? "-"}</CodeBadge>,
-      },
-      {
-        key: "tds",
-        label: workbenchCopy.colTdsSection,
-        render: (row) => <Text variant="bodySm">{row.tds_section ?? "-"}</Text>,
-      },
-    ],
-    [],
   );
 
   const allVouchers = vouchersQuery.data ?? [];
@@ -304,8 +163,6 @@ export function OverviewView() {
   const draftCount = vouchers.filter((v) => v.status === "draft").length;
   const queuedCount = vouchers.filter((v) => v.status === "queued_for_tally").length;
   const syncedCount = vouchers.filter((v) => v.status === "synced_to_tally").length;
-  const rules = rulesQuery.data ?? [];
-  const ledgers = ledgersQuery.data ?? [];
   const pendingTally = pendingTallyQuery.data;
 
   return (
@@ -358,13 +215,6 @@ export function OverviewView() {
               }
             />
             <Stack gap={4}>
-              <DetailGrid>
-                <DetailField label={workbenchCopy.gstinLabel} value={activeClient.gstin ?? "-"} />
-                <DetailField label={workbenchCopy.clientPanLabel} value={activeClient.pan ?? "-"} />
-                <DetailField label={workbenchCopy.tanLabel} value={activeClient.tan ?? "-"} />
-                <DetailField label={workbenchCopy.periodGlobalLabel} value={period} />
-              </DetailGrid>
-
               <MetricStrip
                 label={workbenchCopy.pipelineTitle}
                 metrics={[
@@ -405,139 +255,6 @@ export function OverviewView() {
               </Grid>
             </Stack>
           </Card>
-
-          <Grid columns={{ base: 1, lg: 2 }} gap={4}>
-            <Card>
-              <CardHeader
-                title={workbenchCopy.rulesSectionTitle}
-                action={
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<Plus size={14} aria-hidden="true" />}
-                    onClick={() => setRuleOpen(true)}
-                  >
-                    {workbenchCopy.addRuleAction}
-                  </Button>
-                }
-              />
-              <DataTable
-                columns={ruleColumns}
-                rows={rules}
-                getRowKey={(row) => row.id}
-                emptyTitle={workbenchCopy.rulesSectionTitle}
-                emptyDescription={workbenchCopy.rulesEmpty}
-              />
-            </Card>
-
-            <Card>
-              <CardHeader
-                title={workbenchCopy.pendingXmlTitle}
-                action={
-                  pendingTally && pendingTally.voucher_count > 0 ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<Download size={14} aria-hidden="true" />}
-                      onClick={handleDownloadXml}
-                    >
-                      {workbenchCopy.downloadTallyXmlAction}
-                    </Button>
-                  ) : undefined
-                }
-              />
-              <Stack gap={3}>
-                <Text variant="label">{workbenchCopy.tallyBridgeTitle}</Text>
-                <CodeBadge>{`connector watch --client-id ${activeClient.id}`}</CodeBadge>
-                <Text variant="caption" tone="muted">
-                  {workbenchCopy.tallyBridgeHint}
-                </Text>
-                {!pendingTally || pendingTally.voucher_count === 0 ? (
-                  <Text variant="bodySm" tone="muted">
-                    {workbenchCopy.pendingXmlEmpty}
-                  </Text>
-                ) : (
-                  <HStack gap={2} wrap>
-                    <Badge variant="info">{String(pendingTally.voucher_count)}</Badge>
-                    {pendingTally.guids.map((g) => (
-                      <CodeBadge key={g}>{g}</CodeBadge>
-                    ))}
-                  </HStack>
-                )}
-              </Stack>
-            </Card>
-          </Grid>
-
-          <Card>
-            <CardHeader
-              title={workbenchCopy.ledgersSectionTitle}
-              action={
-                <Action
-                  href="/settings"
-                  label={workbenchCopy.settingsTabLedgers}
-                  icon={<Settings size={14} aria-hidden="true" />}
-                  variant="secondary"
-                />
-              }
-            />
-            <DataTable
-              columns={ledgerColumns}
-              rows={ledgers}
-              getRowKey={(row) => row.id}
-              emptyTitle={workbenchCopy.ledgersSectionTitle}
-              emptyDescription={workbenchCopy.ledgersEmpty}
-            />
-          </Card>
-
-          <FormModal
-            open={ruleOpen}
-            onClose={() => setRuleOpen(false)}
-            title={workbenchCopy.addRuleTitle}
-            submitLabel={workbenchCopy.addRuleAction}
-            loading={createRuleMutation.isPending}
-            onSubmit={handleRuleSubmit}
-          >
-            <Stack gap={3}>
-              <FormField label={workbenchCopy.ruleMatchTokenLabel} required>
-                <Input value={matchToken} onChange={(e) => setMatchToken(e.target.value)} />
-              </FormField>
-              {ledgers.length > 0 ? (
-                <Select
-                  label={workbenchCopy.ruleLedgerLabel}
-                  value={ruleLedger}
-                  placeholder={workbenchCopy.bankLedgerPlaceholder}
-                  options={ledgers.map((l) => ({ value: l.ledger_name, label: l.ledger_name }))}
-                  onChange={(e) => setRuleLedger(e.target.value)}
-                />
-              ) : (
-                <FormField label={workbenchCopy.ruleLedgerLabel} required>
-                  <Input value={ruleLedger} onChange={(e) => setRuleLedger(e.target.value)} />
-                </FormField>
-              )}
-              <Select
-                label={workbenchCopy.ruleVoucherTypeLabel}
-                value={ruleVoucherType}
-                options={[
-                  { value: "Payment", label: "Payment" },
-                  { value: "Receipt", label: "Receipt" },
-                  { value: "Purchase", label: "Purchase" },
-                  { value: "Journal", label: "Journal" },
-                ]}
-                onChange={(e) => setRuleVoucherType(e.target.value)}
-              />
-              <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-                <FormField label={workbenchCopy.ruleGstTreatmentLabel}>
-                  <Input
-                    value={ruleGstTreatment}
-                    onChange={(e) => setRuleGstTreatment(e.target.value)}
-                  />
-                </FormField>
-                <FormField label={workbenchCopy.ruleTdsSectionLabel}>
-                  <Input value={ruleTdsSection} onChange={(e) => setRuleTdsSection(e.target.value)} />
-                </FormField>
-              </Grid>
-            </Stack>
-          </FormModal>
         </>
       )}
     </Stack>

@@ -208,6 +208,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/parse-bank-text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parse Bank Text
+         * @description Normalize extracted bank statement PDF text into verified-ready CSV rows.
+         */
+        post: operations["parse_bank_text_api_v1_agents_parse_bank_text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -378,6 +398,20 @@ export interface components {
             extracted_text: string;
             /** Pages Processed */
             pages_processed: number;
+        };
+        /** ParseBankTextRequest */
+        ParseBankTextRequest: {
+            /** Masked Text */
+            masked_text: string;
+        };
+        /** ParseBankTextResponse */
+        ParseBankTextResponse: {
+            /** Csv Text */
+            csv_text: string;
+            /** Opening Balance */
+            opening_balance: string;
+            /** Row Count */
+            row_count: number;
         };
         /** RagAskRequest */
         RagAskRequest: {
@@ -897,6 +931,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OcrImagesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    parse_bank_text_api_v1_agents_parse_bank_text_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-llm-api-key"?: string | null;
+                "x-llm-base-url"?: string | null;
+                "x-llm-model"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParseBankTextRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseBankTextResponse"];
                 };
             };
             /** @description Validation Error */

@@ -25,7 +25,8 @@ export function ChatTranscript({ children, conversationKey, userMessageKey, busy
     <div ref={viewport} tabIndex={0} className={styles.transcript} role="log" aria-label={copy.chatTranscriptConversation}
       aria-live="polite" aria-relevant="additions" aria-busy={busy} onScroll={(event) => {
         const element = event.currentTarget;
-        follow.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 48;
+        const canScroll = element.scrollHeight > element.clientHeight + 24;
+        follow.current = !canScroll || element.scrollHeight - element.scrollTop - element.clientHeight <= 48;
         setFollowing(follow.current);
       }}>
       <div className={cn(styles.transcriptContent, contentClassName)}>{children}</div>

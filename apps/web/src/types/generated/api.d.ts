@@ -178,6 +178,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ingestion/bank-pdf-to-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bank Pdf To Csv
+         * @description Extract bank PDF/image statement text and structure rows into CSV for math gate.
+         */
+        post: operations["bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/vouchers/draft": {
         parameters: {
             query?: never;
@@ -758,6 +778,19 @@ export interface components {
             /** Tds Deducted */
             tds_deducted?: number | string | null;
         };
+        /** BankPdfToCsvResponse */
+        BankPdfToCsvResponse: {
+            /** Filename */
+            filename: string;
+            /** Masked Text */
+            masked_text: string;
+            /** Csv Text */
+            csv_text: string;
+            /** Opening Balance */
+            opening_balance: string;
+            /** Row Count */
+            row_count: number;
+        };
         /** BankReconFinding */
         BankReconFinding: {
             /** Reference */
@@ -892,6 +925,16 @@ export interface components {
              * @default 0.00
              */
             debit?: number | string;
+        };
+        /** Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post */
+        Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: Blob;
+            /** Password */
+            password?: string | null;
         };
         /** Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post */
         Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post: {
@@ -2424,6 +2467,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractPdfResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankPdfToCsvResponse"];
                 };
             };
             /** @description Validation Error */

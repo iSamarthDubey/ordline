@@ -16,6 +16,7 @@ import {
   EmptyState,
   FileUploadTrigger,
   FormField,
+  FormModal,
   Grid,
   HStack,
   Input,
@@ -41,10 +42,13 @@ import {
   fetchProviderModels,
   getKnowledgePackStatus,
   ingestStatutoryMarkdown,
+  listMappingRules,
   listTallyLedgers,
   syncKnowledgePack,
   syncTallyLedgers,
   updateClient,
+  upsertMappingRule,
+  type MappingRuleResponse,
   type SyncedLedgerItem,
 } from "@/modules/workbench/api";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
@@ -71,6 +75,12 @@ export function SettingsView() {
   const [ledgerGroup, setLedgerGroup] = useState("");
   const [ledgerGstin, setLedgerGstin] = useState("");
   const [ledgerTds, setLedgerTds] = useState("");
+  const [ruleOpen, setRuleOpen] = useState(false);
+  const [matchToken, setMatchToken] = useState("");
+  const [ruleLedger, setRuleLedger] = useState("");
+  const [ruleVoucherType, setRuleVoucherType] = useState("Payment");
+  const [ruleGstTreatment, setRuleGstTreatment] = useState("None");
+  const [ruleTdsSection, setRuleTdsSection] = useState("None");
   const [packReleaseUrl, setPackReleaseUrl] = useState("");
   const [byokStore, setByokStore] = useState<ByokStoreState>(() => readByokStore());
   const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
@@ -171,6 +181,40 @@ export function SettingsView() {
     enabled: activeClientId !== null,
   });
 
+  const rulesQuery = useQuery({
+    queryKey: ["mapping-rules", activeClientId],
+    queryFn: () => listMappingRules(activeClientId!),
+    enabled: activeClientId !== null,
+  });
+
+  const createRuleMutation = useMutation({
+    mutationFn: () =>
+      upsertMappingRule(activeClientId!, {
+        match_token: matchToken.trim(),
+        ledger_name: ruleLedger.trim(),
+        voucher_type: ruleVoucherType,
+        gst_treatment: ruleGstTreatment.trim() || "None",
+        tds_section: ruleTdsSection.trim() || "None",
+      }),
+    onSuccess: async () => {
+      setRuleOpen(false);
+      setMatchToken("");
+      setRuleLedger("");
+      await queryClient.invalidateQueries({ queryKey: ["mapping-rules", activeClientId] });
+      await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
+      toast.success(workbenchCopy.ruleSavedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const handleRuleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!matchToken.trim() || !ruleLedger.trim()) return;
+    createRuleMutation.mutate();
+  };
+
   const activeDraft: ClientDraft | null = activeClient
     ? draft?.clientId === activeClient.id
       ? draft
@@ -270,8 +314,24 @@ export function SettingsView() {
 
   const handleLedgersFile = async (file: File) => {
     const raw = await file.text();
+    const lower = file.name.toLowerCase();
     let parsed: SyncedLedgerItem[];
-    if (file.name.toLowerCase().endsWith(".json")) {
+    if (lower.endsWith(".xml")) {
+      const doc = new DOMParser().parseFromString(raw, "text/xml");
+      const nodes = Array.from(doc.getElementsByTagName("LEDGER"));
+      parsed = nodes.map((node) => {
+        const attrName = node.getAttribute("NAME")?.trim() ?? "";
+        const childName = node.getElementsByTagName("NAME")[0]?.textContent?.trim() ?? "";
+        const parentGroup = node.getElementsByTagName("PARENT")[0]?.textContent?.trim() || "Indirect Expenses";
+        const gstinText = node.getElementsByTagName("PARTYGSTIN")[0]?.textContent?.trim() || null;
+        return {
+          ledger_name: attrName || childName,
+          parent_group: parentGroup,
+          gstin: gstinText,
+          tds_section: null,
+        };
+      });
+    } else if (lower.endsWith(".json")) {
       const items = JSON.parse(raw) as SyncedLedgerItem[];
       parsed = Array.isArray(items) ? items : [];
     } else {
@@ -310,6 +370,7 @@ export function SettingsView() {
         <TabsList>
           <TabsTrigger value="profile">{workbenchCopy.settingsTabProfile}</TabsTrigger>
           <TabsTrigger value="ledgers">{workbenchCopy.settingsTabLedgers}</TabsTrigger>
+          <TabsTrigger value="rules">{workbenchCopy.settingsTabRules}</TabsTrigger>
           <TabsTrigger value="knowledge">{workbenchCopy.settingsTabKnowledge}</TabsTrigger>
           <TabsTrigger value="ai">{workbenchCopy.settingsTabAi}</TabsTrigger>
         </TabsList>
@@ -391,7 +452,7 @@ export function SettingsView() {
                   title={workbenchCopy.ledgersSectionTitle}
                   action={
                     <FileUploadTrigger
-                      accept=".csv,.json,text/csv,application/json"
+                      accept=".xml,.csv,.json,text/xml,application/xml,text/csv,application/json"
                       onFileSelect={(f) => {
                         void handleLedgersFile(f).catch((err) =>
                           toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
@@ -482,6 +543,128 @@ export function SettingsView() {
                 emptyTitle={workbenchCopy.ledgersSectionTitle}
                 emptyDescription={workbenchCopy.ledgersEmpty}
               />
+            </Stack>
+          )}
+        </TabsContent>
+
+        <TabsContent value="rules">
+          {activeClientId === null ? (
+            <EmptyState
+              title={workbenchCopy.noDataTitle}
+              description={workbenchCopy.clientEmpty}
+            />
+          ) : (
+            <Stack gap={4}>
+              <Card>
+                <CardHeader
+                  title={workbenchCopy.rulesSectionTitle}
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Plus size={14} aria-hidden="true" />}
+                      onClick={() => setRuleOpen(true)}
+                    >
+                      {workbenchCopy.addRuleAction}
+                    </Button>
+                  }
+                />
+                <DataTable<MappingRuleResponse>
+                  columns={[
+                    {
+                      key: "token",
+                      label: workbenchCopy.colMatchToken,
+                      render: (row) => <CodeBadge>{row.match_token}</CodeBadge>,
+                    },
+                    {
+                      key: "ledger",
+                      label: workbenchCopy.colLedger,
+                      render: (row) => <Text variant="label">{row.ledger_name}</Text>,
+                    },
+                    {
+                      key: "type",
+                      label: workbenchCopy.colType,
+                      render: (row) => <Badge variant="neutral">{row.voucher_type}</Badge>,
+                    },
+                    {
+                      key: "gst",
+                      label: workbenchCopy.colGstTreatment,
+                      render: (row) => <Text variant="bodySm">{row.gst_treatment}</Text>,
+                    },
+                    {
+                      key: "tds",
+                      label: workbenchCopy.colTdsSection,
+                      render: (row) => <Text variant="bodySm">{row.tds_section}</Text>,
+                    },
+                    {
+                      key: "hits",
+                      label: workbenchCopy.colHits,
+                      align: "right",
+                      render: (row) => <Badge variant="info">{String(row.hit_count)}</Badge>,
+                    },
+                  ]}
+                  rows={rulesQuery.data ?? []}
+                  getRowKey={(row) => row.id}
+                  emptyTitle={workbenchCopy.rulesSectionTitle}
+                  emptyDescription={workbenchCopy.rulesEmpty}
+                />
+              </Card>
+
+              <FormModal
+                open={ruleOpen}
+                onClose={() => setRuleOpen(false)}
+                title={workbenchCopy.addRuleTitle}
+                submitLabel={workbenchCopy.addRuleAction}
+                loading={createRuleMutation.isPending}
+                onSubmit={handleRuleSubmit}
+              >
+                <Stack gap={3}>
+                  <FormField label={workbenchCopy.ruleMatchTokenLabel} required>
+                    <Input value={matchToken} onChange={(e) => setMatchToken(e.target.value)} />
+                  </FormField>
+                  {(ledgersQuery.data ?? []).length > 0 ? (
+                    <Select
+                      label={workbenchCopy.ruleLedgerLabel}
+                      value={ruleLedger}
+                      placeholder={workbenchCopy.bankLedgerPlaceholder}
+                      options={(ledgersQuery.data ?? []).map((l) => ({
+                        value: l.ledger_name,
+                        label: l.ledger_name,
+                      }))}
+                      onChange={(e) => setRuleLedger(e.target.value)}
+                    />
+                  ) : (
+                    <FormField label={workbenchCopy.ruleLedgerLabel} required>
+                      <Input value={ruleLedger} onChange={(e) => setRuleLedger(e.target.value)} />
+                    </FormField>
+                  )}
+                  <Select
+                    label={workbenchCopy.ruleVoucherTypeLabel}
+                    value={ruleVoucherType}
+                    options={[
+                      { value: "Payment", label: "Payment" },
+                      { value: "Receipt", label: "Receipt" },
+                      { value: "Purchase", label: "Purchase" },
+                      { value: "Journal", label: "Journal" },
+                    ]}
+                    onChange={(e) => setRuleVoucherType(e.target.value)}
+                  />
+                  <Grid columns={{ base: 1, sm: 2 }} gap={3}>
+                    <FormField label={workbenchCopy.ruleGstTreatmentLabel}>
+                      <Input
+                        value={ruleGstTreatment}
+                        onChange={(e) => setRuleGstTreatment(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={workbenchCopy.ruleTdsSectionLabel}>
+                      <Input
+                        value={ruleTdsSection}
+                        onChange={(e) => setRuleTdsSection(e.target.value)}
+                      />
+                    </FormField>
+                  </Grid>
+                </Stack>
+              </FormModal>
             </Stack>
           )}
         </TabsContent>

@@ -10,8 +10,8 @@ export const composerStyles = {
   actions: "flex items-center gap-3",
   mode: "inline-flex items-center gap-1.5 rounded-lg border border-edge-subtle px-2 py-1.5 text-xs text-text-3",
   counter: "text-xs tabular-nums text-text-3",
-  stop: "min-h-9 rounded-xl",
-  send: "size-10 min-h-10 rounded-full p-0",
+  stop: "min-h-8 rounded-lg px-2.5 text-xs",
+  send: "size-8 min-h-8 rounded-full p-0",
   footer: chatStyles.composerFooter,
 } as const;
 
@@ -25,13 +25,13 @@ export const workspaceStyles = {
 
 export const welcomeStyles = {
   root: "flex w-full flex-col",
-  compact: "px-1 py-6",
+  compact: "px-0 py-3",
   expanded: "items-center py-6 text-center sm:py-10",
-  mark: "mb-6 flex size-11 items-center justify-center rounded-2xl border border-edge-default bg-surface-inset text-text-2",
+  mark: "mb-3 flex size-9 items-center justify-center rounded-xl border border-edge-default bg-surface-inset text-text-2",
   eyebrow: copy.chatVariantsMb3TextXsFontMediumUppercaseTrackingWidestTextText4,
   heading: "max-w-lg font-medium leading-tight tracking-tight text-text-1",
   description: copy.chatVariantsMb7Mt4MaxWMdTextSmLeadingRelaxedTextText3,
   suggestions: "grid w-full gap-2",
-  suggestion: "group h-auto min-h-16 justify-start gap-3 rounded-xl border border-edge-subtle px-3 py-3 text-left hover:border-edge-default hover:bg-surface-inset",
+  suggestion: "group h-auto min-h-14 justify-start gap-3 rounded-xl border border-edge-subtle px-3 py-2.5 text-left hover:border-edge-default hover:bg-surface-inset",
   hint: "mt-4 text-xs text-text-4",
 } as const;

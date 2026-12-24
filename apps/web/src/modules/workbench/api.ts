@@ -395,6 +395,35 @@ export async function extractPdfText(file: File, password?: string): Promise<Ext
   return (await response.json()) as ExtractPdfResponse;
 }
 
+export type BankPdfToCsvResponse = {
+  filename: string;
+  masked_text: string;
+  csv_text: string;
+  opening_balance: string;
+  row_count: number;
+};
+
+export async function extractBankPdfToCsv(
+  file: File,
+  password?: string,
+): Promise<BankPdfToCsvResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (password) formData.append("password", password);
+  const response = await fetch("/api/core/api/v1/ingestion/bank-pdf-to-csv", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: getByokHeaders(),
+    body: formData,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = body && typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+    throw new Error(detail);
+  }
+  return (await response.json()) as BankPdfToCsvResponse;
+}
+
 export async function ingestInvoiceText(
   body: ApiSchemas["schemas"]["IngestInvoiceTextRequest"],
 ): Promise<IngestInvoiceTextResponse> {
