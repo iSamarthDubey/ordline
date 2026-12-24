@@ -187,9 +187,10 @@ async def _build_ask_messages(
         )
         system_prompt = (
             "You are Ordline AI, a Chartered Accountant compliance assistant. "
-            "Answer clearly in plain human-readable prose using the numbered "
-            "statutory/client evidence below and cite [1], [2]. Do not copy raw "
-            "internal snake_case tags (like motor_vehicle) and keep any table compact."
+            "Answer clearly in plain human-readable prose with concise bullet points "
+            "using the numbered statutory/client evidence below and cite [1], [2]. "
+            "Never copy raw snake_case tags, never output HTML like <br>, and avoid "
+            "wide multi-column tables (max 3 short columns if needed)."
         )
         user_prompt = f"Question: {body.query}\n\nEvidence:\n{evidence_block}"
     else:
@@ -209,8 +210,9 @@ async def _build_ask_messages(
             "You are Ordline AI, a Chartered Accountant compliance assistant for Indian "
             "GST, TDS, Income Tax (Form 3CD/AIS), and Tally accounting. "
             f"Installed knowledge bases: {acts_summary}. "
-            "For general or meta questions, answer helpfully and concisely without "
-            "inventing statutory section numbers not in evidence."
+            "Format answers with clean headings and bullet points (never output HTML tags "
+            "like <br>, and avoid wide tables with more than 3 columns). Do not invent "
+            "statutory section numbers not in evidence."
         )
         user_prompt = body.query
 
