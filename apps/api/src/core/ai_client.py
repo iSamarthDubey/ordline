@@ -131,6 +131,27 @@ class AiServiceClient:
                 raise ValueError(detail or f"Vision OCR failed ({resp.status_code}).")
             return str(resp.json().get("extracted_text") or "").strip()
 
+    async def parse_bank_text(self, *, masked_text: str) -> dict[str, object]:
+        """Parse masked bank statement PDF text into verified-ready CSV rows via `apps/ai`."""
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=max(self.timeout, 45.0),
+            transport=self._transport,
+        ) as client:
+            resp = await client.post(
+                "/api/v1/agents/parse-bank-text",
+                json={"masked_text": masked_text},
+                headers=self._llm_headers,
+            )
+            if resp.status_code >= 400:
+                detail = ""
+                try:
+                    detail = str(resp.json().get("detail") or "")
+                except Exception:  # noqa: BLE001
+                    detail = resp.text
+                raise ValueError(detail or f"Bank PDF parser failed ({resp.status_code}).")
+            return dict(resp.json())
+
 
 _FORWARDED_LLM_HEADERS = ("X-LLM-API-Key", "X-LLM-Base-URL", "X-LLM-Model")
 

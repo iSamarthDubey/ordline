@@ -249,13 +249,23 @@ async def list_documents(
     return list(rows.all())
 
 
-@router.post("/extract-pdf", response_model=ExtractPdfResponse)
-async def extract_pdf_text(
-    file: Annotated[UploadFile, File()],
-    ai_client: Annotated[AiServiceClient, Depends(get_ai_client)],
-    password: Annotated[str | None, Form()] = None,
-) -> ExtractPdfResponse:
-    """Extract text from digital PDFs, or fall back to Vision OCR for scanned PDFs/images."""
+class BankPdfToCsvResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    filename: str
+    masked_text: str
+    csv_text: str
+    opening_balance: str
+    row_count: int
+
+
+async def _extract_masked_text(
+    file: UploadFile,
+    ai_client: AiServiceClient,
+    *,
+    password: str | None = None,
+    document_hint: str = "invoice",
+) -> tuple[str, str]:
     content = await file.read(10_000_001)
     if len(content) > 10_000_000:
         raise HTTPException(status_code=413, detail="File exceeds 10 MB upload limit.")
@@ -274,13 +284,49 @@ async def extract_pdf_text(
             page_uris = render_document_to_data_uris(
                 content, filename=filename, content_type=file.content_type
             )
-            text = await ai_client.ocr_images(images=page_uris, document_hint="invoice")
+            text = await ai_client.ocr_images(images=page_uris, document_hint=document_hint)
         except (PdfExtractionError, ValueError) as err:
             raise HTTPException(status_code=422, detail=str(err)) from err
         except Exception as err:
             raise HTTPException(status_code=502, detail=f"Vision OCR failed: {err}") from err
 
-    return ExtractPdfResponse(
+    return filename, mask_sensitive_identifiers(text)
+
+
+@router.post("/extract-pdf", response_model=ExtractPdfResponse)
+async def extract_pdf_text(
+    file: Annotated[UploadFile, File()],
+    ai_client: Annotated[AiServiceClient, Depends(get_ai_client)],
+    password: Annotated[str | None, Form()] = None,
+) -> ExtractPdfResponse:
+    """Extract text from digital PDFs, or fall back to Vision OCR for scanned PDFs/images."""
+    filename, masked = await _extract_masked_text(
+        file, ai_client, password=password, document_hint="invoice"
+    )
+    return ExtractPdfResponse(filename=filename, masked_text=masked)
+
+
+@router.post("/bank-pdf-to-csv", response_model=BankPdfToCsvResponse)
+async def bank_pdf_to_csv(
+    file: Annotated[UploadFile, File()],
+    ai_client: Annotated[AiServiceClient, Depends(get_ai_client)],
+    password: Annotated[str | None, Form()] = None,
+) -> BankPdfToCsvResponse:
+    """Extract bank PDF/image statement text and structure rows into CSV for math gate."""
+    filename, masked = await _extract_masked_text(
+        file, ai_client, password=password, document_hint="bank statement"
+    )
+    try:
+        parsed = await ai_client.parse_bank_text(masked_text=masked)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err)) from err
+    except Exception as err:
+        raise HTTPException(status_code=502, detail=f"Bank PDF parsing failed: {err}") from err
+
+    return BankPdfToCsvResponse(
         filename=filename,
-        masked_text=mask_sensitive_identifiers(text),
+        masked_text=masked,
+        csv_text=str(parsed.get("csv_text") or ""),
+        opening_balance=str(parsed.get("opening_balance") or "0.00"),
+        row_count=int(parsed.get("row_count") or 0),  # type: ignore[arg-type]
     )
