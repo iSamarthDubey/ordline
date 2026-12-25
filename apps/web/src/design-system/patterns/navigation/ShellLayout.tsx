@@ -33,7 +33,7 @@ export function ShellLayout({ header, sidebar, children, panel, dock, collapsed,
     <div className={styles.workspace}>{header}<div className={styles.body}>
       {sidebar}<main ref={main} id={contentId} tabIndex={-1} className={styles.main} onScroll={(event) => {
         if (previousPath.current) positions.current.set(previousPath.current, event.currentTarget.scrollTop);
-      }}>{children}</main>
+      }}><div className="main-content-container">{children}</div></main>
     </div></div>{dock}{panel}
   </div>;
 }

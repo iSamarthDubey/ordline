@@ -8,6 +8,7 @@ import { workbenchCopy } from "@/config/workbench-copy";
 import {
   AlertBanner,
   Badge,
+  Box,
   Button,
   Card,
   CardHeader,
@@ -20,10 +21,10 @@ import {
   FileUploadTrigger,
   FormField,
   Grid,
+  Heading,
   HStack,
   Input,
   MetricStrip,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -37,7 +38,6 @@ import {
   downloadCoreArtifact,
   draftPurchaseFromInvoice,
   draftVoucherFromBankRow,
-  extractBankPdfToCsv,
   extractPdfText,
   ingestBankCsv,
   ingestGstr2bJson,
@@ -66,8 +66,6 @@ export function IngestionView() {
   const [csvText, setCsvText] = useState("");
   const [pdfPassword, setPdfPassword] = useState("");
   const [extractedPdfPreview, setExtractedPdfPreview] = useState("");
-  const [showBankRawText, setShowBankRawText] = useState(false);
-  const [showInvoiceRawText, setShowInvoiceRawText] = useState(false);
   const [ingestResult, setIngestResult] = useState<IngestBankCSVResponse | null>(null);
   const [drafts, setDrafts] = useState<VoucherResponse[]>([]);
 
@@ -118,51 +116,62 @@ export function IngestionView() {
 
   const resolvedBankLedger = bankLedger || bankLedgerOptions[0]?.value || "";
 
-  const runBankIngestAndDraft = async (
-    filename: string,
-    csvContent: string,
-    openingBal: string,
-  ) => {
-    if (!csvContent.trim()) {
-      throw new Error(workbenchCopy.noFileSelected);
-    }
-    if (!resolvedBankLedger.trim()) {
-      throw new Error(workbenchCopy.bankLedgerPlaceholder);
-    }
-    const verified = await ingestBankCsv({
-      client_id: activeClientId!,
-      filename: filename || `bank-${Date.now()}.csv`,
-      opening_balance: openingBal.trim() || "0.00",
-      csv_text: csvContent,
-    });
-    setIngestResult(verified);
-
-    const parsedRows = parseCsvObjects(csvContent);
-    const created: VoucherResponse[] = [];
-    for (let i = 0; i < parsedRows.length; i += 1) {
-      const row = parsedRows[i];
-      const draft = await draftVoucherFromBankRow({
-        client_id: activeClientId!,
-        document_id: verified.document_id,
-        bank_ledger: resolvedBankLedger.trim(),
-        fallback_ledger: "Suspense Account",
-        row: {
-          row_no: i + 1,
-          txn_date: row.tx_date ?? "",
-          narration: row.narration ?? "",
-          reference: row.reference || `ROW-${i + 1}`,
-          debit: row.debit || "0.00",
-          credit: row.credit || "0.00",
-          balance: row.balance ?? "0.00",
-        },
-      });
-      created.push(draft);
-    }
-    return created;
+  const handleBankCsvFile = async (file: File) => {
+    const content = await file.text();
+    setCsvFilename(file.name);
+    setCsvText(content);
   };
 
+  const pdfMutation = useMutation({
+    mutationFn: (file: File) => extractPdfText(file, pdfPassword || undefined),
+    onSuccess: (res) => {
+      setExtractedPdfPreview(res.masked_text);
+      toast.success(workbenchCopy.pdfExtractedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
   const bankMutation = useMutation({
-    mutationFn: () => runBankIngestAndDraft(csvFilename, csvText, openingBalance),
+    mutationFn: async () => {
+      if (!csvText.trim()) {
+        throw new Error(workbenchCopy.noFileSelected);
+      }
+      if (!resolvedBankLedger.trim()) {
+        throw new Error(workbenchCopy.bankLedgerPlaceholder);
+      }
+      const verified = await ingestBankCsv({
+        client_id: activeClientId!,
+        filename: csvFilename || `bank-${Date.now()}.csv`,
+        opening_balance: openingBalance.trim() || "0.00",
+        csv_text: csvText,
+      });
+      setIngestResult(verified);
+
+      const parsedRows = parseCsvObjects(csvText);
+      const created: VoucherResponse[] = [];
+      for (let i = 0; i < parsedRows.length; i += 1) {
+        const row = parsedRows[i];
+        const draft = await draftVoucherFromBankRow({
+          client_id: activeClientId!,
+          document_id: verified.document_id,
+          bank_ledger: resolvedBankLedger.trim(),
+          fallback_ledger: "Suspense Account",
+          row: {
+            row_no: i + 1,
+            txn_date: row.tx_date ?? "",
+            narration: row.narration ?? "",
+            reference: row.reference || `ROW-${i + 1}`,
+            debit: row.debit || "0.00",
+            credit: row.credit || "0.00",
+            balance: row.balance ?? "0.00",
+          },
+        });
+        created.push(draft);
+      }
+      return created;
+    },
     onSuccess: async (created) => {
       setDrafts(created);
       await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
@@ -174,80 +183,12 @@ export function IngestionView() {
     },
   });
 
-  const handleBankCsvFile = async (file: File) => {
-    const content = await file.text();
-    setCsvFilename(file.name);
-    setCsvText(content);
-    if (!resolvedBankLedger.trim()) {
-      toast.info(workbenchCopy.bankLedgerPlaceholder);
-      return;
-    }
-    try {
-      const created = await runBankIngestAndDraft(file.name, content, openingBalance);
-      setDrafts(created);
-      await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
-      await queryClient.invalidateQueries({ queryKey: ["documents", activeClientId] });
-      toast.success(workbenchCopy.draftedToast);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    }
-  };
-
-  const pdfMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const res = await extractBankPdfToCsv(file, pdfPassword || undefined);
-      setExtractedPdfPreview(res.masked_text);
-      setCsvFilename(res.filename);
-      setCsvText(res.csv_text);
-      const nextOpening = !openingBalance.trim() && res.opening_balance
-        ? res.opening_balance
-        : openingBalance;
-      if (!openingBalance.trim() && res.opening_balance) {
-        setOpeningBalance(res.opening_balance);
-      }
-      if (!resolvedBankLedger.trim()) {
-        toast.info(`${workbenchCopy.pdfExtractedToast} (${res.row_count})`);
-        return null;
-      }
-      const created = await runBankIngestAndDraft(res.filename, res.csv_text, nextOpening);
-      return { rowCount: res.row_count, created };
-    },
-    onSuccess: async (result) => {
-      if (!result) return;
-      setDrafts(result.created);
-      await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
-      await queryClient.invalidateQueries({ queryKey: ["documents", activeClientId] });
-      toast.success(`${workbenchCopy.draftedToast} (${result.rowCount})`);
-    },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    },
-  });
-
   const invoicePdfMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const res = await extractPdfText(file, pdfPassword || undefined);
+    mutationFn: (file: File) => extractPdfText(file, pdfPassword || undefined),
+    onSuccess: (res) => {
       setInvoiceFilename(res.filename);
       setInvoiceText(res.masked_text);
-      if (!activeClient?.gstin) {
-        toast.info(workbenchCopy.missingClientGstin);
-        return null;
-      }
-      return ingestInvoiceText({
-        client_id: activeClientId!,
-        filename: res.filename || `invoice-${Date.now()}.txt`,
-        recipient_gstin: activeClient.gstin,
-        return_period: invoicePeriod,
-        invoice_text: res.masked_text,
-      });
-    },
-    onSuccess: async (ingested) => {
-      if (!ingested) return;
-      setSavedInvoice({ documentId: ingested.document_id, invoice: ingested.invoice });
-      setInvoiceText("");
-      setInvoiceFilename("");
-      await queryClient.invalidateQueries({ queryKey: ["documents", activeClientId] });
-      toast.success(workbenchCopy.invoiceSavedToast);
+      toast.success(workbenchCopy.pdfExtractedToast);
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
@@ -404,7 +345,19 @@ export function IngestionView() {
 
   return (
     <Stack gap={5}>
-      <PageHeader title={workbenchCopy.bankUploadTitle} subtitle={workbenchCopy.bankUploadHint} />
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerIngestion}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.bankUploadTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.bankUploadHint}</Text>
+          </Box>
+          <HStack gap={2} wrap>
+            <Badge variant="neutral" dot>{activeClient?.name ?? workbenchCopy.noClientSelected}</Badge>
+            <Badge variant="info">{`Period ${globalPeriod}`}</Badge>
+          </HStack>
+        </Box>
+      </Box>
 
       <Tabs defaultValue="bank">
         <TabsList>
@@ -473,20 +426,6 @@ export function IngestionView() {
               </HStack>
 
               {extractedPdfPreview && (
-                <HStack gap={2} align="center" justify="between">
-                  <Badge variant="success">{workbenchCopy.rawTextReadyBadge}</Badge>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowBankRawText((prev) => !prev)}
-                  >
-                    {showBankRawText ? workbenchCopy.hideRawTextAction : workbenchCopy.showRawTextAction}
-                  </Button>
-                </HStack>
-              )}
-
-              {extractedPdfPreview && showBankRawText && (
                 <Textarea rows={5} value={extractedPdfPreview} readOnly />
               )}
 
@@ -526,46 +465,27 @@ export function IngestionView() {
                   />
                 </FormField>
               </Grid>
-              <HStack gap={3} align="center" justify="between" wrap>
-                <HStack gap={3} align="center" wrap>
-                  <FileUploadTrigger
-                    accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
-                    onFileSelect={(f) => invoicePdfMutation.mutate(f)}
-                  >
-                    <Button
-                      variant="secondary"
-                      icon={<FileUp size={16} aria-hidden="true" />}
-                      loading={invoicePdfMutation.isPending}
-                    >
-                      {workbenchCopy.invoiceUploadPdfAction}
-                    </Button>
-                  </FileUploadTrigger>
-                  {invoiceText.trim() ? (
-                    <Badge variant="success">{workbenchCopy.rawTextReadyBadge}</Badge>
-                  ) : (
-                    <Text variant="bodySm" tone="muted">
-                      {workbenchCopy.noFileSelected}
-                    </Text>
-                  )}
-                </HStack>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowInvoiceRawText((prev) => !prev)}
+              <HStack gap={3}>
+                <FileUploadTrigger
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
+                  onFileSelect={(f) => invoicePdfMutation.mutate(f)}
                 >
-                  {showInvoiceRawText ? workbenchCopy.hideRawTextAction : workbenchCopy.showRawTextAction}
-                </Button>
+                  <Button
+                    variant="secondary"
+                    icon={<FileUp size={16} aria-hidden="true" />}
+                    loading={invoicePdfMutation.isPending}
+                  >
+                    {workbenchCopy.invoiceUploadPdfAction}
+                  </Button>
+                </FileUploadTrigger>
               </HStack>
-              {showInvoiceRawText && (
-                <FormField label={workbenchCopy.invoiceTextLabel}>
-                  <Textarea
-                    rows={6}
-                    value={invoiceText}
-                    onChange={(e) => setInvoiceText(e.target.value)}
-                  />
-                </FormField>
-              )}
+              <FormField label={workbenchCopy.invoiceTextLabel}>
+                <Textarea
+                  rows={6}
+                  value={invoiceText}
+                  onChange={(e) => setInvoiceText(e.target.value)}
+                />
+              </FormField>
               <HStack justify="end">
                 <Button
                   variant="primary"

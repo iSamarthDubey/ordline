@@ -28,6 +28,7 @@ import { useClientWorkspace } from "@/modules/workbench/client-context";
 import { CopilotDrawer } from "@/modules/workbench/components/CopilotDrawer";
 import { workbenchNavigation } from "@/modules/workbench/navigation";
 import { useDesignSystemMode } from "@/ui/theme/provider";
+import { Text } from "@/design-system";
 
 function SidebarContent({
   pathname,
@@ -101,17 +102,17 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
   const {
     clients,
     activeClientId,
+    activeClient,
     setActiveClientId,
     period,
     setPeriod,
     financialYear,
     quarter,
     refreshClients,
-    copilotOpen,
-    setCopilotOpen,
   } = useClientWorkspace();
 
   const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [newClientOpen, setNewClientOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [clientName, setClientName] = useState("");
@@ -169,10 +170,32 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
                   onClick={navigation.onOpen}
                 />
               </Stack>
-              <Brand href="/" />
+              <HStack gap={3} align="center">
+                <Brand href="/" />
+                <Box className={shellStyles.desktopOnly}>
+                  <Stack gap={0}>
+                    <Text variant="caption" tone="muted" className="ca-shell-brand-sub">
+                      {workbenchCopy.shellBrandSubtitle}
+                    </Text>
+                  </Stack>
+                </Box>
+              </HStack>
             </HStack>
           }
-          context={<Badge variant="neutral">{`${workbenchCopy.fyPrefix} ${financialYear} · ${quarter}`}</Badge>}
+          context={
+            <HStack gap={2} align="center" className="ca-topbar-context">
+              <Badge variant="neutral">{`${workbenchCopy.fyPrefix} ${financialYear} · ${quarter}`}</Badge>
+              {activeClient ? (
+                <Badge variant={activeClient.gstin ? "success" : "warning"} dot>
+                  {activeClient.gstin ? `GSTIN ${activeClient.gstin}` : workbenchCopy.shellNoGstinBadge}
+                </Badge>
+              ) : (
+                <Badge variant="warning" dot>
+                  {workbenchCopy.clientSelectorPlaceholder}
+                </Badge>
+              )}
+            </HStack>
+          }
           search={
             <HStack gap={2} align="center" className="ca-header-bar">
               <Box className="ca-client-slot">
@@ -195,6 +218,7 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
                   aria-label={workbenchCopy.periodGlobalLabel}
                   value={period}
                   onChange={(e) => setPeriod(e.target.value)}
+                  placeholder={workbenchCopy.periodPlaceholder}
                 />
               </Box>
               <IconButton
@@ -207,14 +231,16 @@ export function WorkbenchShell({ children }: { children: ReactNode }) {
             </HStack>
           }
           actions={
-            <Button
-              size="sm"
-              variant={copilotOpen ? "primary" : "secondary"}
-              icon={<Sparkles size={14} aria-hidden="true" />}
-              onClick={() => setCopilotOpen(!copilotOpen)}
-            >
-              {workbenchCopy.copilotToggle}
-            </Button>
+            <HStack gap={2} align="center">
+              <Button
+                size="sm"
+                variant={copilotOpen ? "primary" : "secondary"}
+                icon={<Sparkles size={14} aria-hidden="true" />}
+                onClick={() => setCopilotOpen((prev) => !prev)}
+              >
+                {workbenchCopy.copilotToggle}
+              </Button>
+            </HStack>
           }
         />
       }

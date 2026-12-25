@@ -4,10 +4,11 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from src.core.config import get_settings
 from src.core.db import SessionLocal
+from src.core.security import require_ai_token
 from src.modules.agents.api import router as agents_router
 from src.modules.rag.api import router as rag_router
 from src.modules.rag.packs import sync_all_latest_packs
@@ -60,8 +61,8 @@ app = FastAPI(
     lifespan=_lifespan,
 )
 
-app.include_router(rag_router, prefix="/api/v1")
-app.include_router(agents_router, prefix="/api/v1")
+app.include_router(rag_router, prefix="/api/v1", dependencies=[Depends(require_ai_token)])
+app.include_router(agents_router, prefix="/api/v1", dependencies=[Depends(require_ai_token)])
 
 
 @app.get("/health")

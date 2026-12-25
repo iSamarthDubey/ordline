@@ -1,8 +1,9 @@
-import { getByokHeaders } from "@/lib/api/byok";
 import { aiApi, coreApi, unwrapApi } from "@/lib/api/typed-client";
 import type { components as AiSchemas } from "@/types/generated/ai-api";
 import type { components as ApiSchemas } from "@/types/generated/api";
 
+export type AuthProvidersResponse = ApiSchemas["schemas"]["ProvidersResponse"];
+export type AuthMeResponse = ApiSchemas["schemas"]["MeResponse"];
 export type ClientResponse = ApiSchemas["schemas"]["ClientResponse"];
 export type ClientSummaryResponse = ApiSchemas["schemas"]["ClientSummaryResponse"];
 export type CreateClientRequest = ApiSchemas["schemas"]["CreateClientRequest"];
@@ -48,8 +49,6 @@ export type ITRDraftDocument = ApiSchemas["schemas"]["ITRDraftDocument"];
 export type RagSearchResult = AiSchemas["schemas"]["RagSearchResult"];
 export type RagAskResponse = AiSchemas["schemas"]["RagAskResponse"];
 export type ClassificationDecision = AiSchemas["schemas"]["ClassificationDecision"];
-export type KnowledgePackStatusResponse = AiSchemas["schemas"]["KnowledgePackStatusResponse"];
-export type RagIngestSummary = AiSchemas["schemas"]["RagIngestSummary"];
 
 export async function listClients(): Promise<ClientResponse[]> {
   return unwrapApi(coreApi.GET("/api/v1/clients"));
@@ -79,36 +78,223 @@ export async function ingestStatutoryMarkdown(body: {
   source_name: string;
   act_name: string;
   markdown_text: string;
-  max_chars?: number;
+  knowledge_document_version_id: number;
 }) {
-  return unwrapApi(
-    aiApi.POST("/api/v1/rag/ingest/markdown", {
-      body: { max_chars: 1200, ...body },
-    }),
-  );
+  return unwrapApi(aiApi.POST("/api/v1/rag/ingest/markdown", { body }));
 }
 
-export async function getKnowledgePackStatus(): Promise<KnowledgePackStatusResponse> {
+export type KnowledgePackStatus = AiSchemas["schemas"]["KnowledgePackStatusResponse"];
+export type LlmModelsStatus = AiSchemas["schemas"]["LlmModelsResponse"];
+
+export async function getKnowledgePackStatus(): Promise<KnowledgePackStatus> {
   return unwrapApi(aiApi.GET("/api/v1/rag/packs/status"));
 }
 
-export async function syncKnowledgePack(releaseUrl?: string): Promise<RagIngestSummary> {
-  const trimmed = releaseUrl?.trim();
-  return unwrapApi(
-    aiApi.POST("/api/v1/rag/packs/sync", {
-      body: trimmed ? { release_url: trimmed } : {},
-    }),
+export async function syncKnowledgePacks(): Promise<{ unique_processed: number }> {
+  return unwrapApi(aiApi.POST("/api/v1/rag/packs/sync", { body: {} }));
+}
+
+export async function getLlmModels(): Promise<LlmModelsStatus> {
+  return unwrapApi(aiApi.GET("/api/v1/agents/models"));
+}
+
+async function coreJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/core${path}`, {
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    credentials: "same-origin",
+    ...init,
+  });
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => null);
+    const detail =
+      errBody && typeof errBody.detail === "string"
+        ? errBody.detail
+        : `Request failed (${response.status})`;
+    throw new Error(detail);
+  }
+  return (await response.json()) as T;
+}
+
+export type KnowledgeSourceItem = {
+  id: number;
+  title: string;
+  category: string;
+  jurisdiction: string;
+  issuing_authority: string;
+  description: string | null;
+};
+
+export type KnowledgeVersionItem = {
+  id: number;
+  source_id: number;
+  version_label: string;
+  publication_date: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  official_url: string | null;
+  file_sha256: string | null;
+  storage_key: string | null;
+  original_filename: string | null;
+  extracted_sha256: string | null;
+  extracted_storage_key: string | null;
+  extraction_status: string;
+  extraction_error: string | null;
+  status: string;
+  verified_by: string | null;
+  verified_at: string | null;
+  verification_notes: string | null;
+};
+
+export async function listKnowledgeSources(): Promise<KnowledgeSourceItem[]> {
+  return coreJson<KnowledgeSourceItem[]>("/api/v1/knowledge/sources");
+}
+
+export async function createKnowledgeSource(body: {
+  title: string;
+  category: string;
+  jurisdiction: string;
+  issuing_authority: string;
+  description?: string | null;
+}): Promise<KnowledgeSourceItem> {
+  return coreJson<KnowledgeSourceItem>("/api/v1/knowledge/sources", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function listKnowledgeVersions(sourceId?: number): Promise<KnowledgeVersionItem[]> {
+  const qs = sourceId ? `?source_id=${sourceId}` : "";
+  return coreJson<KnowledgeVersionItem[]>(`/api/v1/knowledge/versions${qs}`);
+}
+
+export async function createKnowledgeVersion(body: {
+  source_id: number;
+  version_label: string;
+  official_url: string;
+  publication_date?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
+}): Promise<KnowledgeVersionItem> {
+  return coreJson<KnowledgeVersionItem>("/api/v1/knowledge/versions", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function uploadKnowledgeDocument(
+  versionId: number,
+  file: File,
+): Promise<{ version_id: number; filename: string; file_sha256: string; status: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch(`/api/core/api/v1/knowledge/versions/${versionId}/upload`, {
+    method: "POST",
+    credentials: "same-origin",
+    body: formData,
+  });
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => null);
+    const detail =
+      errBody && typeof errBody.detail === "string"
+        ? errBody.detail
+        : `Upload failed (${response.status})`;
+    throw new Error(detail);
+  }
+  return (await response.json()) as {
+    version_id: number;
+    filename: string;
+    file_sha256: string;
+    status: string;
+  };
+}
+
+export async function extractKnowledgeVersion(versionId: number): Promise<{
+  version_id: number;
+  extraction_status: string;
+  character_count: number;
+  page_count: number;
+}> {
+  return coreJson(`/api/v1/knowledge/versions/${versionId}/extract`, { method: "POST" });
+}
+
+export async function verifyKnowledgeVersion(
+  versionId: number,
+  body: {
+    effective_from?: string | null;
+    effective_to?: string | null;
+    publication_date?: string | null;
+    verified_by?: string | null;
+    verification_notes?: string | null;
+  },
+): Promise<KnowledgeVersionItem> {
+  return coreJson<KnowledgeVersionItem>(`/api/v1/knowledge/versions/${versionId}/verify`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function ingestKnowledgeVersion(versionId: number): Promise<{
+  version_id: number;
+  status: string;
+  unique_processed: number;
+}> {
+  return coreJson(`/api/v1/knowledge/versions/${versionId}/ingest`, { method: "POST" });
+}
+
+export async function transitionKnowledgeVersionStatus(
+  versionId: number,
+  status: "rejected" | "superseded",
+): Promise<KnowledgeVersionItem> {
+  return coreJson<KnowledgeVersionItem>(
+    `/api/v1/knowledge/versions/${versionId}/status?status=${status}`,
+    { method: "POST" },
   );
 }
 
-export async function fetchProviderModels(
-  baseUrl: string,
-  apiKey: string,
-): Promise<{ base_url: string; models: string[] }> {
-  const headers: Record<string, string> = {};
-  if (baseUrl.trim()) headers["X-LLM-Base-URL"] = baseUrl.trim();
-  if (apiKey.trim()) headers["X-LLM-API-Key"] = apiKey.trim();
-  return unwrapApi(aiApi.GET("/api/v1/agents/models", { headers }));
+export async function registerAndIngestStatutoryMarkdown(body: {
+  source_name: string;
+  act_name: string;
+  markdown_text: string;
+  official_url?: string;
+  effective_from?: string;
+  verified_by?: string;
+}) {
+  const existingSources = await listKnowledgeSources();
+  let source = existingSources.find(
+    (s) => s.title.toLowerCase() === body.act_name.trim().toLowerCase(),
+  );
+  if (!source) {
+    source = await createKnowledgeSource({
+      title: body.act_name.trim(),
+      category: "legislation",
+      jurisdiction: "central",
+      issuing_authority: "Government of India",
+    });
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const effectiveFrom = body.effective_from?.trim() || today;
+  const versionLabel = `${body.source_name.trim().slice(0, 80)}-${Date.now()}`;
+  const version = await createKnowledgeVersion({
+    source_id: source.id,
+    version_label: versionLabel,
+    publication_date: today,
+    effective_from: effectiveFrom,
+    official_url: body.official_url?.trim() || "https://www.incometax.gov.in/",
+  });
+
+  await verifyKnowledgeVersion(version.id, {
+    publication_date: today,
+    effective_from: effectiveFrom,
+    verified_by: body.verified_by?.trim() || "ca-reviewer",
+  });
+
+  return ingestStatutoryMarkdown({
+    source_name: body.source_name,
+    act_name: body.act_name,
+    markdown_text: body.markdown_text,
+    knowledge_document_version_id: version.id,
+  });
 }
 
 export async function listVouchers(clientId: number, status?: string): Promise<VoucherResponse[]> {
@@ -122,7 +308,12 @@ export async function listVouchers(clientId: number, status?: string): Promise<V
 export async function approveVouchers(
   clientId: number,
   voucherIds: number[],
-  learn?: { token: string; ledger: string },
+  learn?: {
+    token: string;
+    ledger: string;
+    gstTreatment?: string;
+    tdsSection?: string;
+  },
 ) {
   return unwrapApi(
     coreApi.POST("/api/v1/accounting/vouchers/approve", {
@@ -131,7 +322,9 @@ export async function approveVouchers(
         voucher_ids: voucherIds,
         learn_token: learn?.token ?? null,
         learned_counterparty_ledger: learn?.ledger ?? null,
-      },
+        ...(learn?.gstTreatment ? { learned_gst_treatment: learn.gstTreatment } : {}),
+        ...(learn?.tdsSection ? { learned_tds_section: learn.tdsSection } : {}),
+      } as ApiSchemas["schemas"]["ApproveVouchersRequest"],
     }),
   );
 }
@@ -196,94 +389,32 @@ export async function searchCopilotRag(
 export async function askCopilotRag(
   query: string,
   clientId?: number | null,
-  history: Array<{ role: "user" | "assistant"; content: string }> = [],
+  options?: {
+    scopes?: ("client_memory" | "statutory_law")[];
+    asOfDate?: string;
+  },
 ): Promise<RagAskResponse> {
+  const scopes: ("client_memory" | "statutory_law")[] =
+    options?.scopes && options.scopes.length > 0
+      ? options.scopes
+      : clientId
+        ? ["client_memory", "statutory_law"]
+        : ["statutory_law"];
+  const effectiveScopes: ("client_memory" | "statutory_law")[] = clientId
+    ? scopes
+    : scopes.filter((s): s is "statutory_law" => s === "statutory_law");
   return unwrapApi(
     aiApi.POST("/api/v1/rag/ask", {
       body: {
         query,
-        client_id: clientId ?? null,
-        scopes: clientId ? ["client_memory", "statutory_law"] : ["statutory_law"],
+        client_id: effectiveScopes.includes("client_memory") ? (clientId ?? null) : null,
+        scopes: effectiveScopes.length > 0 ? [...effectiveScopes] : ["statutory_law"],
         top_k: 5,
         candidate_pool: 20,
-        history: history.slice(-6),
+        ...(options?.asOfDate ? { as_of_date: options.asOfDate } : {}),
       },
     }),
   );
-}
-
-export type RagCandidate = RagSearchResult["candidates"][number];
-
-export async function streamCopilotRag(
-  query: string,
-  clientId: number | null | undefined,
-  history: Array<{ role: "user" | "assistant"; content: string }>,
-  callbacks: {
-    onEvidence: (search: RagSearchResult) => void;
-    onDelta: (token: string) => void;
-    onDone: (groundedViaLlm: boolean) => void;
-  },
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch("/api/ai/api/v1/rag/ask/stream", {
-    method: "POST",
-    credentials: "same-origin",
-    signal,
-    headers: {
-      "Content-Type": "application/json",
-      ...getByokHeaders(),
-    },
-    body: JSON.stringify({
-      query,
-      client_id: clientId ?? null,
-      scopes: clientId ? ["client_memory", "statutory_law"] : ["statutory_law"],
-      top_k: 5,
-      candidate_pool: 20,
-      history: history.slice(-6),
-    }),
-  });
-  if (!response.ok || !response.body) {
-    const errBody = await response.json().catch(() => null);
-    const detail =
-      errBody && typeof errBody.detail === "string" ? errBody.detail : `HTTP ${response.status}`;
-    throw new Error(detail);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  const dispatchBlock = (block: string) => {
-    let eventName = "message";
-    const dataLines: string[] = [];
-    for (const line of block.split(/\r?\n/)) {
-      if (line.startsWith("event:")) eventName = line.slice(6).trim();
-      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-    }
-    if (!dataLines.length) return;
-    const payload = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
-    if (eventName === "evidence") {
-      callbacks.onEvidence(payload as unknown as RagSearchResult);
-    } else if (eventName === "delta" && typeof payload.token === "string") {
-      callbacks.onDelta(payload.token);
-    } else if (eventName === "done") {
-      callbacks.onDone(Boolean(payload.grounded_via_llm));
-    }
-  };
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let boundary = buffer.indexOf("\n\n");
-    while (boundary !== -1) {
-      const block = buffer.slice(0, boundary).trim();
-      buffer = buffer.slice(boundary + 2);
-      if (block) dispatchBlock(block);
-      boundary = buffer.indexOf("\n\n");
-    }
-  }
-  if (buffer.trim()) dispatchBlock(buffer.trim());
 }
 
 export async function listMappingRules(clientId: number): Promise<MappingRuleResponse[]> {
@@ -384,7 +515,6 @@ export async function extractPdfText(file: File, password?: string): Promise<Ext
   const response = await fetch("/api/core/api/v1/ingestion/extract-pdf", {
     method: "POST",
     credentials: "same-origin",
-    headers: getByokHeaders(),
     body: formData,
   });
   if (!response.ok) {
@@ -393,35 +523,6 @@ export async function extractPdfText(file: File, password?: string): Promise<Ext
     throw new Error(detail);
   }
   return (await response.json()) as ExtractPdfResponse;
-}
-
-export type BankPdfToCsvResponse = {
-  filename: string;
-  masked_text: string;
-  csv_text: string;
-  opening_balance: string;
-  row_count: number;
-};
-
-export async function extractBankPdfToCsv(
-  file: File,
-  password?: string,
-): Promise<BankPdfToCsvResponse> {
-  const formData = new FormData();
-  formData.append("file", file);
-  if (password) formData.append("password", password);
-  const response = await fetch("/api/core/api/v1/ingestion/bank-pdf-to-csv", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: getByokHeaders(),
-    body: formData,
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const detail = body && typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
-    throw new Error(detail);
-  }
-  return (await response.json()) as BankPdfToCsvResponse;
 }
 
 export async function ingestInvoiceText(
@@ -476,6 +577,30 @@ export async function evaluateClientTaxAudit(
       body: { client_id: clientId, financial_year: financialYear },
     }),
   );
+}
+
+export async function getAuthProviders(): Promise<AuthProvidersResponse> {
+  return unwrapApi(coreApi.GET("/api/v1/auth/providers"));
+}
+
+export async function getSessionState(): Promise<{ authenticated: boolean }> {
+  return unwrapApi(coreApi.GET("/api/v1/auth/session-state"));
+}
+
+export async function getAuthMe(): Promise<AuthMeResponse> {
+  return unwrapApi(coreApi.GET("/api/v1/auth/me"));
+}
+
+export async function switchAuthOrg(orgId: number): Promise<AuthMeResponse> {
+  return unwrapApi(coreApi.POST("/api/v1/auth/switch-org", { body: { org_id: orgId } }));
+}
+
+export async function devSignIn(email: string, name?: string): Promise<AuthMeResponse> {
+  return unwrapApi(coreApi.POST("/api/v1/auth/dev-login", { body: { email, name } }));
+}
+
+export async function logoutAuth(): Promise<void> {
+  await coreApi.POST("/api/v1/auth/logout");
 }
 
 export async function downloadCoreArtifact(
