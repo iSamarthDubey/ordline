@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.db import get_db
 from src.modules.accounting.models import DraftVoucher
+from src.modules.auth.dependencies import AUTH_ORG_KEY
 from src.modules.clients.models import ClientTallyLedger, ClientWorkspace, MappingRule
 from src.modules.ingestion.engine import validate_gstin_checksum
 from src.modules.ingestion.models import DocumentRecord
@@ -122,7 +123,11 @@ class ClientService:
     async def create_client(self, body: CreateClientRequest) -> ClientWorkspace:
         if body.gstin and not validate_gstin_checksum(body.gstin):
             raise HTTPException(status_code=422, detail="Invalid client GSTIN checksum.")
+        org_id = self.db.info.get(AUTH_ORG_KEY)
+        if org_id is None:
+            raise HTTPException(status_code=403, detail="No active organization selected.")
         client = ClientWorkspace(
+            org_id=org_id,
             name=body.name,
             tally_company_name=body.tally_company_name,
             pan=body.pan,
@@ -136,12 +141,17 @@ class ClientService:
 
     async def require_client(self, client_id: int) -> ClientWorkspace:
         client = await self.db.get(ClientWorkspace, client_id)
-        if client is None:
+        org_id = self.db.info.get(AUTH_ORG_KEY)
+        if client is None or (org_id is not None and client.org_id != org_id):
             raise HTTPException(status_code=404, detail="Client workspace not found.")
         return client
 
     async def list_clients(self) -> list[ClientWorkspace]:
-        rows = await self.db.scalars(select(ClientWorkspace).order_by(ClientWorkspace.id))
+        stmt = select(ClientWorkspace)
+        org_id = self.db.info.get(AUTH_ORG_KEY)
+        if org_id is not None:
+            stmt = stmt.where(ClientWorkspace.org_id == org_id)
+        rows = await self.db.scalars(stmt.order_by(ClientWorkspace.id))
         return list(rows.all())
 
     async def update_client(self, client_id: int, body: UpdateClientRequest) -> ClientWorkspace:

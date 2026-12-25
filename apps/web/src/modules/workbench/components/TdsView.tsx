@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Calculator, Sparkles, Upload } from "lucide-react";
+import { Calculator, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
   AlertBanner,
   Badge,
+  Box,
   Button,
   Card,
   CardHeader,
@@ -19,10 +20,10 @@ import {
   FileUploadTrigger,
   FormField,
   Grid,
+  Heading,
   HStack,
   Input,
   MetricStrip,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -43,7 +44,7 @@ import {
 } from "@/modules/workbench/api";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
 import { parseCsvObjects } from "@/modules/workbench/csv-parser";
-import { formatAmount } from "@/modules/workbench/format";
+import { formatAmount, formatPercent } from "@/modules/workbench/format";
 
 function nextAyFromFy(fy: string): string {
   const start = Number.parseInt(fy.slice(0, 4), 10);
@@ -58,8 +59,7 @@ function sectionCodeForChallan(payments: VendorPaymentForTDS[]): string {
 }
 
 export function TdsView() {
-  const { activeClientId, activeClient, financialYear: globalFy, quarter: globalQuarter, openCopilot } =
-    useClientWorkspace();
+  const { activeClientId, activeClient, financialYear: globalFy, quarter: globalQuarter } = useClientWorkspace();
   const [tanOverride, setTanOverride] = useState<{ clientId: number | null; value: string } | null>(null);
   const [fyOverride, setFyOverride] = useState<string | null>(null);
   const [quarterOverride, setQuarterOverride] = useState<"Q1" | "Q2" | "Q3" | "Q4" | null>(null);
@@ -69,6 +69,9 @@ export function TdsView() {
   const [filename, setFilename] = useState("");
   const [summary26q, setSummary26q] = useState<TDS26QSummary | null>(null);
   const [challan281, setChallan281] = useState<Challan281Summary | null>(null);
+  const [challanMajorHead, setChallanMajorHead] = useState<"auto" | "0020" | "0021">("auto");
+  const [challanInterest, setChallanInterest] = useState("0.00");
+  const [challanFee234e, setChallanFee234e] = useState("0.00");
 
   const [salaryRows, setSalaryRows] = useState<SalaryTdsRow[]>([]);
   const [salaryFilename, setSalaryFilename] = useState("");
@@ -135,13 +138,19 @@ export function TdsView() {
       }),
     onSuccess: async (res) => {
       setSummary26q(res);
+      const payableShortfall = Math.max(0, Number(res.total_shortfall)).toFixed(2);
+      const allCorporate = payments.length > 0 && payments.every((p) => p.section === "194C_CORP");
+      const resolvedMajorHead =
+        challanMajorHead === "auto" ? (allCorporate ? "0020" : "0021") : challanMajorHead;
       const ch = await previewChallan281({
         deductor_tan: tan,
         assessment_year: nextAyFromFy(fy),
-        major_head: "0021",
+        major_head: resolvedMajorHead,
         minor_head: "200",
         section_code: sectionCodeForChallan(payments),
-        tds_amount: res.total_shortfall,
+        tds_amount: payableShortfall,
+        interest: challanInterest.trim() || "0.00",
+        fee_234e: challanFee234e.trim() || "0.00",
       });
       setChallan281(ch);
     },
@@ -170,7 +179,19 @@ export function TdsView() {
 
   return (
     <Stack gap={5}>
-      <PageHeader title={workbenchCopy.tdsTitle} subtitle={workbenchCopy.tdsSubtitle} />
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerTds}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.tdsTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.tdsSubtitle}</Text>
+          </Box>
+          <HStack gap={2} wrap>
+            <Badge variant="neutral" dot>{activeClient?.name ?? workbenchCopy.noClientSelected}</Badge>
+            <Badge variant="info">{`${workbenchCopy.fyPrefix} ${fy} · ${quarter}`}</Badge>
+          </HStack>
+        </Box>
+      </Box>
 
       {!activeClient?.tan && (
         <AlertBanner variant="warning">{workbenchCopy.missingClientTan}</AlertBanner>
@@ -232,6 +253,31 @@ export function TdsView() {
                       : workbenchCopy.noFileSelected}
                   </Text>
                 </HStack>
+
+                <Grid columns={{ base: 1, sm: 3 }} gap={3}>
+                  <Select
+                    label={workbenchCopy.challanMajorHeadLabel}
+                    value={challanMajorHead}
+                    onChange={(e) => setChallanMajorHead(e.target.value as "auto" | "0020" | "0021")}
+                    options={[
+                      { value: "auto", label: workbenchCopy.challanMajorAuto },
+                      { value: "0021", label: workbenchCopy.challanMajorNonCorp },
+                      { value: "0020", label: workbenchCopy.challanMajorCorp },
+                    ]}
+                  />
+                  <FormField label={workbenchCopy.challanInterestInputLabel}>
+                    <Input
+                      value={challanInterest}
+                      onChange={(e) => setChallanInterest(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label={workbenchCopy.challanFee234eInputLabel}>
+                    <Input
+                      value={challanFee234e}
+                      onChange={(e) => setChallanFee234e(e.target.value)}
+                    />
+                  </FormField>
+                </Grid>
 
                 <HStack justify="end">
                   <Button
@@ -296,10 +342,30 @@ export function TdsView() {
                       ),
                     },
                     {
+                      key: "gross",
+                      label: workbenchCopy.colGrossAmount,
+                      align: "right",
+                      render: (line) => <Text variant="bodySm">{formatAmount(line.gross_amount)}</Text>,
+                    },
+                    {
+                      key: "rate",
+                      label: workbenchCopy.colTdsRate,
+                      align: "right",
+                      render: (line) => <Badge variant="neutral">{formatPercent(Number(line.applicable_rate))}</Badge>,
+                    },
+                    {
                       key: "expected",
                       label: workbenchCopy.colTdsExpected,
                       align: "right",
                       render: (line) => <Text variant="bodySm">{formatAmount(line.expected_tds)}</Text>,
+                    },
+                    {
+                      key: "deducted",
+                      label: workbenchCopy.colTdsDeducted,
+                      align: "right",
+                      render: (line) => (
+                        <Text variant="bodySm">{formatAmount(line.tds_already_deducted)}</Text>
+                      ),
                     },
                     {
                       key: "shortfall",
@@ -310,26 +376,6 @@ export function TdsView() {
                           {formatAmount(line.short_deduction)}
                         </Badge>
                       ),
-                    },
-                    {
-                      key: "actions",
-                      label: workbenchCopy.colActions,
-                      align: "right",
-                      render: (line) =>
-                        Number(line.short_deduction) > 0 || line.vendor_pan_masked === "NO_PAN_206AA" ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<Sparkles size={14} aria-hidden="true" />}
-                            onClick={() =>
-                              openCopilot(
-                                `Explain TDS deduction for ${line.vendor_name} under Section ${line.section} (PAN status: ${line.vendor_pan_masked}, Expected: ₹${formatAmount(line.expected_tds)}, Shortfall: ₹${formatAmount(line.short_deduction)}). Include Sec 206AA and Challan 281 steps.`,
-                              )
-                            }
-                          >
-                            {workbenchCopy.askAiExplainAction}
-                          </Button>
-                        ) : null,
                     },
                   ]}
                   rows={summary26q.lines}
@@ -384,6 +430,31 @@ export function TdsView() {
                       : workbenchCopy.noFileSelected}
                   </Text>
                 </HStack>
+
+                <Grid columns={{ base: 1, sm: 3 }} gap={3}>
+                  <Select
+                    label={workbenchCopy.challanMajorHeadLabel}
+                    value={challanMajorHead}
+                    onChange={(e) => setChallanMajorHead(e.target.value as "auto" | "0020" | "0021")}
+                    options={[
+                      { value: "auto", label: workbenchCopy.challanMajorAuto },
+                      { value: "0021", label: workbenchCopy.challanMajorNonCorp },
+                      { value: "0020", label: workbenchCopy.challanMajorCorp },
+                    ]}
+                  />
+                  <FormField label={workbenchCopy.challanInterestInputLabel}>
+                    <Input
+                      value={challanInterest}
+                      onChange={(e) => setChallanInterest(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label={workbenchCopy.challanFee234eInputLabel}>
+                    <Input
+                      value={challanFee234e}
+                      onChange={(e) => setChallanFee234e(e.target.value)}
+                    />
+                  </FormField>
+                </Grid>
 
                 <HStack justify="end">
                   <Button
