@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.pii import mask_sensitive_identifiers
 from src.modules.rag.chunker import build_client_mapping_chunk
 from src.modules.rag.engine import (
     apply_confidence_gate,
@@ -166,14 +167,18 @@ class HybridRagService:
         notes: str | None = None,
     ) -> RagIngestSummary:
         """Upsert a human-approved Tally voucher mapping into Client Episodic Memory."""
+        # Mask PII before storing/embedding client memory.
+        safe_vendor = mask_sensitive_identifiers(vendor_name)
+        safe_narration = mask_sensitive_identifiers(narration_pattern)
+        safe_notes = mask_sensitive_identifiers(notes) if notes else None
         card = build_client_mapping_chunk(
             client_id=client_id,
-            vendor_name=vendor_name,
-            narration_pattern=narration_pattern,
+            vendor_name=safe_vendor,
+            narration_pattern=safe_narration,
             tally_ledger=tally_ledger,
             gst_treatment=gst_treatment,
             tds_section=tds_section,
-            notes=notes,
+            notes=safe_notes,
         )
         return await self.ingest([card])
 
@@ -232,7 +237,8 @@ class HybridRagService:
             raise ValueError("Search query must not be empty.")
 
         scope_filter = self._build_scope_filter(scopes, client_id)
-        normalized_query = normalize_bank_query(raw_query)
+        masked_query = mask_sensitive_identifiers(raw_query)
+        normalized_query = normalize_bank_query(masked_query)
 
         vector_ids: list[int] = []
         try:
