@@ -97,7 +97,10 @@ def test_extract_pdf_image_ocr_fallback_and_masking() -> None:
             assert document_hint == "invoice"
             return "PAN ABCDE1234F Invoice INV-77 Total 1180.00"
 
+    from src.modules.auth.dependencies import require_org_access
+
     app.dependency_overrides[get_ai_client] = lambda: _StubAiClient()
+    app.dependency_overrides[require_org_access] = lambda: None
     try:
         client = TestClient(app)
         resp = client.post(

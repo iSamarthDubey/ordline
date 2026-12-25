@@ -36,6 +36,7 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-app}
       API_BASE_URL: http://api:8000
+      AI_AUTH_TOKEN: ${AI_AUTH_TOKEN:-}
     ports:
       - "127.0.0.1:${AI_PORT:-8001}:8001"
     volumes:
@@ -65,6 +66,18 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-app}
       REDIS_URL: redis://redis:6379/0
       AI_SERVICE_URL: http://ai:8001
+      API_AUTH_TOKEN: ${API_AUTH_TOKEN:-}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-${AI_AUTH_TOKEN:-}}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_DEV_LOGIN_ENABLED: ${AUTH_DEV_LOGIN_ENABLED:-false}
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:3000}
+      API_BASE_URL: ${API_BASE_URL:-http://127.0.0.1:8000}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT: ${MICROSOFT_TENANT:-common}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -92,7 +105,10 @@ services:
       dockerfile: Dockerfile
     environment:
       CORE_API_URL: http://api:8000
+      CORE_API_TOKEN: ${API_AUTH_TOKEN:-}
       AI_SERVICE_URL: http://ai:8001
+      API_AUTH_TOKEN: ${API_AUTH_TOKEN:-}
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-${AI_AUTH_TOKEN:-}}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
@@ -100,6 +116,25 @@ services:
         condition: service_healthy
       ai:
         condition: service_healthy
+
+  # Optional local TLS termination for Secure session cookies:
+  # AUTH_SECRET=... AUTH_COOKIE_SECURE=true WEB_BASE_URL=https://localhost:8443 \
+  # API_BASE_URL=https://localhost:8443 AUTH_DEV_LOGIN_ENABLED=true \
+  # docker compose -f infra/docker-compose.yml --profile tls up -d
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2-alpine
+    environment:
+      CADDY_SKIP_CHECKS: "1"
+    ports:
+      - "127.0.0.1:${TLS_PORT:-8443}:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
 
   # Optional 100% local/on-device LLM runtime:
   # docker compose -f infra/docker-compose.yml --profile local-ai up -d
@@ -115,3 +150,5 @@ volumes:
   pgdata:
   ollama:
   fastembed_cache:
+  caddy_data:
+  caddy_config:
