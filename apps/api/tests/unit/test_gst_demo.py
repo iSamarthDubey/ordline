@@ -51,9 +51,9 @@ async def test_gst_demo_report_and_workbook(
         "gstr2b_entries": [invoice.model_dump(mode="json") for invoice in portal],
         "tolerance": "1.00",
     }
-    from src.modules.auth.dependencies import require_org_access
+    from src.core.workspace import require_workspace_org
 
-    app.dependency_overrides[require_org_access] = lambda: None
+    app.dependency_overrides[require_workspace_org] = lambda: None
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post("/api/v1/reconcile/gstr2b", json=request)

@@ -24,21 +24,13 @@ const byokMiddleware: Middleware = {
   },
 };
 
-// Auth is disabled for local workspace mode: no session refresh or redirect.
-const sessionRefreshMiddleware: Middleware = {
-  async onRequest({ request }) {
-    return request;
-  },
-};
-
 export function createCoreApiClient() {
   const baseUrl =
     typeof window === "undefined"
       ? "http://localhost/api/core"
       : `${window.location.origin}/api/core`;
-  const client = createClient<ApiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<ApiPaths>({ baseUrl });
   client.use(byokMiddleware);
-  client.use(sessionRefreshMiddleware);
   return client;
 }
 
@@ -47,9 +39,8 @@ export function createAiApiClient() {
     typeof window === "undefined"
       ? "http://localhost/api/ai"
       : `${window.location.origin}/api/ai`;
-  const client = createClient<AiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<AiPaths>({ baseUrl });
   client.use(byokMiddleware);
-  client.use(sessionRefreshMiddleware);
   return client;
 }
 

@@ -6,7 +6,7 @@ type RouteContext = { params: Promise<{ path: string[] }> };
 
 async function handle(request: Request, context: RouteContext): Promise<Response> {
   const { path } = await context.params;
-  // User SSO session cookies are forwarded; no shared service token on this path.
+  // Open-access workspace; no shared service token on this path.
   return forwardBffRequest(request, CORE_API_URL, path);
 }
 

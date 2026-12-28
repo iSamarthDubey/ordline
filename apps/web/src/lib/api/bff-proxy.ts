@@ -14,8 +14,6 @@ const HOP_BY_HOP_HEADERS = new Set([
   "expect",
 ]);
 
-const SESSION_COOKIE_PREFIXES = ["ordline_"];
-
 function sanitizeUpstreamUrl(baseUrl: string, pathSegments: string[], search: string): URL {
   const joined = pathSegments.map((segment) => encodeURIComponent(segment)).join("/");
   const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
@@ -36,18 +34,6 @@ function isCrossOrigin(request: Request): boolean {
   } catch {
     return true;
   }
-}
-
-function sessionCookieHeader(request: Request): string | null {
-  const raw = request.headers.get("cookie");
-  if (!raw) return null;
-  const values = raw
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) =>
-      SESSION_COOKIE_PREFIXES.some((prefix) => part.toLowerCase().startsWith(prefix)),
-    );
-  return values.length ? values.join("; ") : null;
 }
 
 export async function forwardBffRequest(
@@ -78,8 +64,6 @@ export async function forwardBffRequest(
       headers.set(key, value);
     }
   });
-  const cookie = sessionCookieHeader(request);
-  if (cookie) headers.set("Cookie", cookie);
   if (serviceToken) headers.set("Authorization", `Bearer ${serviceToken}`);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";

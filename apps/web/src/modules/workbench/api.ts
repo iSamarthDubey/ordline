@@ -2,8 +2,6 @@ import { aiApi, coreApi, unwrapApi } from "@/lib/api/typed-client";
 import type { components as AiSchemas } from "@/types/generated/ai-api";
 import type { components as ApiSchemas } from "@/types/generated/api";
 
-export type AuthProvidersResponse = ApiSchemas["schemas"]["ProvidersResponse"];
-export type AuthMeResponse = ApiSchemas["schemas"]["MeResponse"];
 export type ClientResponse = ApiSchemas["schemas"]["ClientResponse"];
 export type ClientSummaryResponse = ApiSchemas["schemas"]["ClientSummaryResponse"];
 export type CreateClientRequest = ApiSchemas["schemas"]["CreateClientRequest"];
@@ -577,30 +575,6 @@ export async function evaluateClientTaxAudit(
       body: { client_id: clientId, financial_year: financialYear },
     }),
   );
-}
-
-export async function getAuthProviders(): Promise<AuthProvidersResponse> {
-  return unwrapApi(coreApi.GET("/api/v1/auth/providers"));
-}
-
-export async function getSessionState(): Promise<{ authenticated: boolean }> {
-  return unwrapApi(coreApi.GET("/api/v1/auth/session-state"));
-}
-
-export async function getAuthMe(): Promise<AuthMeResponse> {
-  return unwrapApi(coreApi.GET("/api/v1/auth/me"));
-}
-
-export async function switchAuthOrg(orgId: number): Promise<AuthMeResponse> {
-  return unwrapApi(coreApi.POST("/api/v1/auth/switch-org", { body: { org_id: orgId } }));
-}
-
-export async function devSignIn(email: string, name?: string): Promise<AuthMeResponse> {
-  return unwrapApi(coreApi.POST("/api/v1/auth/dev-login", { body: { email, name } }));
-}
-
-export async function logoutAuth(): Promise<void> {
-  await coreApi.POST("/api/v1/auth/logout");
 }
 
 export async function downloadCoreArtifact(
