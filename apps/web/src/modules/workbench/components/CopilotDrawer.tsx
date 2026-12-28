@@ -1,35 +1,34 @@
 "use client";
 
 import {
+  AlertTriangle,
   BookOpen,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  FileText,
-  History,
-  Paperclip,
-  Pencil,
-  Plus,
+  Calculator,
+  ExternalLink,
+  FileSpreadsheet,
   RotateCcw,
   Scale,
   Sparkles,
-  X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
   Badge,
-  Button,
-  Card,
+  Box,
+  ButtonLink,
   CodeBadge,
-  FileUploadTrigger,
+  Grid,
   HStack,
   IconButton,
+  Input,
+  Select,
   Stack,
   Text,
-  Textarea,
 } from "@/design-system";
 import {
   AssistantPanel,
@@ -37,12 +36,18 @@ import {
   ChatMessage,
   ChatTranscript,
   ChatWelcome,
-  ConversationList,
   type ChatSuggestion,
 } from "@/design-system/patterns/chat";
-import { BYOK_PROVIDERS, readByokStore } from "@/lib/api/byok";
-import { extractPdfText, streamCopilotRag, type RagCandidate } from "@/modules/workbench/api";
+import { askCopilotRag, type RagAskResponse } from "@/modules/workbench/api";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
+
+type RagCandidate = RagAskResponse["search"]["candidates"][number] & {
+  source_title?: string | null;
+  context_header?: string | null;
+  issuing_authority?: string | null;
+  effective_from?: string | null;
+  official_url?: string | null;
+};
 
 type Message = {
   id: string;
@@ -51,23 +56,9 @@ type Message = {
   content: string;
   score?: number;
   groundedViaLlm?: boolean;
+  needsReview?: boolean;
   candidates?: RagCandidate[];
 };
-
-type CopilotThread = {
-  id: string;
-  title: string;
-  updatedAt: string;
-  clientId: number | null;
-  messages: Message[];
-};
-
-type CopilotStore = {
-  activeThreadId: string | null;
-  threads: CopilotThread[];
-};
-
-const COPILOT_STORAGE_KEY = "ordline.copilot.threads";
 
 const SUGGESTIONS: ChatSuggestion[] = [
   {
@@ -86,275 +77,81 @@ const SUGGESTIONS: ChatSuggestion[] = [
     id: workbenchCopy.copilotPromptTds194,
     title: workbenchCopy.copilotSuggestionTdsTitle,
     description: workbenchCopy.copilotSuggestionTdsDesc,
-    icon: <FileText size={16} aria-hidden="true" />,
+    icon: <Calculator size={16} aria-hidden="true" />,
+  },
+  {
+    id: workbenchCopy.copilotPromptGstr3b88a,
+    title: workbenchCopy.copilotSuggestion3bTitle,
+    description: workbenchCopy.copilotSuggestion3bDesc,
+    icon: <FileSpreadsheet size={16} aria-hidden="true" />,
   },
 ];
 
-const FOLLOW_UPS = [
-  workbenchCopy.copilotFollowUp3cd,
-  workbenchCopy.copilotFollowUpExceptions,
-  workbenchCopy.copilotFollowUpDraftEmail,
-] as const;
+type ScopeMode = "both" | "statutory_law" | "client_memory";
 
-function readCopilotStore(): CopilotStore {
-  if (typeof window === "undefined") return { activeThreadId: null, threads: [] };
-  try {
-    const raw = window.localStorage.getItem(COPILOT_STORAGE_KEY);
-    if (!raw) return { activeThreadId: null, threads: [] };
-    const parsed = JSON.parse(raw) as Partial<CopilotStore>;
-    const threads = Array.isArray(parsed.threads) ? parsed.threads : [];
-    const activeThreadId =
-      typeof parsed.activeThreadId === "string" ? parsed.activeThreadId : null;
-    return { activeThreadId, threads };
-  } catch {
-    return { activeThreadId: null, threads: [] };
-  }
-}
-
-function writeCopilotStore(store: CopilotStore): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(COPILOT_STORAGE_KEY, JSON.stringify(store));
-}
-
-function makeTitle(query: string): string {
-  const clean = query.trim().replace(/\s+/g, " ");
-  return clean.length > 44 ? `${clean.slice(0, 44)}...` : clean;
-}
-
-function subscribeStorage(notify: () => void): () => void {
-  window.addEventListener("storage", notify);
-  return () => window.removeEventListener("storage", notify);
-}
-
-function getActiveModelSnapshot(): string {
-  const byok = readByokStore();
-  const provider = BYOK_PROVIDERS.find((p) => p.id === byok.activeProviderId);
-  const model = byok.activeProviderId ? byok.providers[byok.activeProviderId]?.model : "";
-  if (provider && model) return `${provider.label} · ${model}`;
-  if (provider) return provider.label;
-  return workbenchCopy.copilotServerModelLabel;
+function resolveScopes(mode: ScopeMode, hasClient: boolean): ("client_memory" | "statutory_law")[] {
+  if (!hasClient || mode === "statutory_law") return ["statutory_law"];
+  if (mode === "client_memory") return ["client_memory"];
+  return ["client_memory", "statutory_law"];
 }
 
 export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { activeClient, activeClientId, copilotRequest } = useClientWorkspace();
+  const { activeClientId, activeClient } = useClientWorkspace();
   const [width, setWidth] = useState<number | null>(440);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
-  const [openSourcesMsgId, setOpenSourcesMsgId] = useState<string | null>(null);
-  const [highlightedCite, setHighlightedCite] = useState<{ msgId: string; index: number } | null>(
-    null,
-  );
-  const [editingMsg, setEditingMsg] = useState<{ id: string; text: string } | null>(null);
-  const [attachment, setAttachment] = useState<{ name: string; text: string } | null>(null);
-  const [attaching, setAttaching] = useState(false);
-  const activeModelLabel = useSyncExternalStore(
-    subscribeStorage,
-    getActiveModelSnapshot,
-    () => workbenchCopy.copilotServerModelLabel,
-  );
-  const [store, setStore] = useState<CopilotStore>(() => readCopilotStore());
-  const abortRef = useRef<AbortController | null>(null);
-  const handledRequestRef = useRef<string | null>(null);
+  const [scopeMode, setScopeMode] = useState<ScopeMode>("both");
+  const [asOfDate, setAsOfDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  const activeThread = store.threads.find((t) => t.id === store.activeThreadId) ?? null;
-  const messages = activeThread?.messages ?? [];
+  const effectiveScopeMode: ScopeMode =
+    activeClientId === null && scopeMode !== "statutory_law" ? "statutory_law" : scopeMode;
 
-  const commitStore = (next: CopilotStore) => {
-    setStore(next);
-    writeCopilotStore(next);
-  };
-
-  const patchAssistantMessage = (
-    threadId: string,
-    assistantId: string,
-    updater: (msg: Message) => Message,
-  ) => {
-    setStore((prev) => {
-      const next: CopilotStore = {
-        ...prev,
-        threads: prev.threads.map((t) =>
-          t.id === threadId
-            ? {
-                ...t,
-                updatedAt: new Date().toISOString(),
-                messages: t.messages.map((m) => (m.id === assistantId ? updater(m) : m)),
-              }
-            : t,
-        ),
-      };
-      writeCopilotStore(next);
-      return next;
-    });
-  };
-
-  const handleCopy = (id: string, text: string) => {
-    void navigator.clipboard?.writeText(text);
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1500);
-  };
-
-  const handleStop = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setBusy(false);
-  };
-
-  const handleNewChat = () => {
-    handleStop();
-    setShowHistory(false);
-    setOpenSourcesMsgId(null);
+  const handleSend = async () => {
+    const query = input.trim();
+    if (!query || busy) return;
     setInput("");
-    commitStore({ ...store, activeThreadId: null });
-  };
-
-  const handleSelectThread = (id: string) => {
-    handleStop();
-    setShowHistory(false);
-    setOpenSourcesMsgId(null);
-    commitStore({ ...store, activeThreadId: id });
-  };
-
-  const handleDeleteThread = (id: string) => {
-    const remaining = store.threads.filter((t) => t.id !== id);
-    const nextActive =
-      store.activeThreadId === id ? (remaining[0]?.id ?? null) : store.activeThreadId;
-    commitStore({ activeThreadId: nextActive, threads: remaining });
-  };
-
-  const handleClearHistory = () => {
-    handleStop();
-    commitStore({ activeThreadId: null, threads: [] });
-  };
-
-  const handleAttachFile = async (file: File | undefined) => {
-    if (!file) return;
-    setAttaching(true);
+    const userMsg: Message = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      timestamp: new Date().toISOString(),
+      content: query,
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setBusy(true);
     try {
-      const lower = file.name.toLowerCase();
-      if (lower.endsWith(".pdf") || /\.(png|jpe?g|webp)$/i.test(lower)) {
-        const res = await extractPdfText(file);
-        setAttachment({ name: file.name, text: res.masked_text.slice(0, 6000) });
-      } else {
-        const raw = await file.text();
-        setAttachment({ name: file.name, text: raw.slice(0, 6000) });
-      }
+      const result = await askCopilotRag(query, activeClientId, {
+        scopes: resolveScopes(effectiveScopeMode, activeClientId !== null),
+        asOfDate: asOfDate || undefined,
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          timestamp: new Date().toISOString(),
+          content: result.answer || workbenchCopy.copilotNoEvidence,
+          score: result.search.max_score,
+          groundedViaLlm: result.grounded_via_llm,
+          needsReview: result.search.needs_human_review,
+          candidates: result.search.candidates,
+        },
+      ]);
     } catch (error) {
       const msg = error instanceof Error ? error.message : workbenchCopy.copilotUnavailable;
-      setAttachment({ name: file.name, text: `[Extraction failed: ${msg}]` });
-    } finally {
-      setAttaching(false);
-    }
-  };
-
-  const handleSend = useCallback(async (overrideQuery?: string, truncateBeforeId?: string) => {
-    const rawQuery = (overrideQuery ?? input).trim();
-    if (!rawQuery || busy) return;
-    const activeAttachment = overrideQuery ? null : attachment;
-    const displayQuery = activeAttachment
-      ? `${rawQuery}\n\n[Attached: ${activeAttachment.name}]`
-      : rawQuery;
-    const llmQuery = activeAttachment
-      ? `[Attached Document: ${activeAttachment.name}]\n${activeAttachment.text}\n\nUser Question: ${rawQuery}`
-      : rawQuery;
-    if (!overrideQuery) {
-      setInput("");
-      setAttachment(null);
-    }
-    setEditingMsg(null);
-    setShowHistory(false);
-
-    const now = new Date().toISOString();
-    const userMsg: Message = {
-      id: `u-${crypto.randomUUID()}`,
-      role: "user",
-      timestamp: now,
-      content: displayQuery,
-    };
-    const assistantId = `a-${crypto.randomUUID()}`;
-    const placeholderMsg: Message = {
-      id: assistantId,
-      role: "assistant",
-      timestamp: now,
-      content: "",
-    };
-
-    const currentStore = readCopilotStore();
-    const currentThread = currentStore.threads.find((t) => t.id === currentStore.activeThreadId) ?? null;
-    const threadId = currentThread?.id ?? `t-${crypto.randomUUID()}`;
-    const baseMessages = currentThread?.messages ?? [];
-    const cutIdx = truncateBeforeId ? baseMessages.findIndex((m) => m.id === truncateBeforeId) : -1;
-    const priorMessages = cutIdx >= 0 ? baseMessages.slice(0, cutIdx) : baseMessages;
-    const history = priorMessages
-      .filter((m) => m.content.trim())
-      .slice(-6)
-      .map((m) => ({ role: m.role, content: m.content }));
-    const updatedWithUser: CopilotThread = {
-      id: threadId,
-      title: currentThread?.title || makeTitle(rawQuery),
-      updatedAt: now,
-      clientId: activeClientId ?? null,
-      messages: [...priorMessages, userMsg, placeholderMsg],
-    };
-    const nextThreads = [
-      updatedWithUser,
-      ...currentStore.threads.filter((t) => t.id !== threadId),
-    ].slice(0, 30);
-    setStore({ activeThreadId: threadId, threads: nextThreads });
-    writeCopilotStore({ activeThreadId: threadId, threads: nextThreads });
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setBusy(true);
-
-    try {
-      await streamCopilotRag(
-        llmQuery,
-        activeClientId,
-        history,
+      setMessages((prev) => [
+        ...prev,
         {
-          onEvidence: (search) => {
-            patchAssistantMessage(threadId, assistantId, (msg) => ({
-              ...msg,
-              score: search.max_score,
-              candidates: search.candidates,
-            }));
-          },
-          onDelta: (token) => {
-            patchAssistantMessage(threadId, assistantId, (msg) => ({
-              ...msg,
-              content: msg.content + token,
-            }));
-          },
-          onDone: (groundedViaLlm) => {
-            patchAssistantMessage(threadId, assistantId, (msg) => ({
-              ...msg,
-              groundedViaLlm,
-              content: msg.content || workbenchCopy.copilotNoEvidence,
-            }));
-          },
+          id: `e-${Date.now()}`,
+          role: "assistant",
+          timestamp: new Date().toISOString(),
+          content: msg,
         },
-        controller.signal,
-      );
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      const errText = error instanceof Error ? error.message : workbenchCopy.copilotUnavailable;
-      patchAssistantMessage(threadId, assistantId, (msg) => ({
-        ...msg,
-        content: msg.content || errText,
-      }));
+      ]);
     } finally {
-      if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
     }
-  }, [activeClientId, attachment, busy, input]);
-
-  useEffect(() => {
-    if (!copilotRequest || copilotRequest.id === handledRequestRef.current || busy) return;
-    handledRequestRef.current = copilotRequest.id;
-    void handleSend(copilotRequest.prompt);
-  }, [copilotRequest, busy, handleSend]);
+  };
 
   return (
     <AssistantPanel
@@ -365,264 +162,181 @@ export function CopilotDrawer({ open, onClose }: { open: boolean; onClose: () =>
       width={width}
       onWidthChange={setWidth}
       actions={
-        <>
+        messages.length > 0 ? (
           <IconButton
-            label={workbenchCopy.copilotHistoryAction}
-            icon={<History size={16} />}
-            onClick={() => setShowHistory((prev) => !prev)}
+            size="sm"
+            variant="ghost"
+            label={workbenchCopy.copilotClearAction}
+            icon={<RotateCcw size={15} aria-hidden="true" />}
+            onClick={() => setMessages([])}
           />
-          <IconButton
-            label={workbenchCopy.copilotNewChatAction}
-            icon={<Plus size={16} />}
-            onClick={handleNewChat}
-          />
-        </>
+        ) : undefined
       }
     >
-      {showHistory ? (
-        <ConversationList
-          items={store.threads.map((t) => ({ id: t.id, title: t.title, updatedAt: t.updatedAt }))}
-          activeId={store.activeThreadId}
-          onSelect={handleSelectThread}
-          onNew={handleNewChat}
-          onDelete={(item) => handleDeleteThread(item.id)}
-          onClear={handleClearHistory}
-        />
-      ) : (
-        <>
-          <ChatTranscript
-            conversationKey={store.activeThreadId ?? String(activeClientId ?? "new")}
-            userMessageKey={messages.filter((m) => m.role === "user").at(-1)?.id}
-            busy={busy}
-          >
-            {messages.length === 0 ? (
-              <ChatWelcome
-                compact
-                icon={<Sparkles size={24} aria-hidden="true" />}
-                title={workbenchCopy.copilotWelcomeTitle}
-                description={workbenchCopy.copilotWelcomeBody}
-                suggestions={SUGGESTIONS}
-                onSelect={(prompt) => void handleSend(prompt)}
-              />
-            ) : (
-              <Stack gap={3}>
-                {messages.map((msg, msgIdx) => {
-                  const candidates = msg.candidates ?? [];
-                  const sourcesOpen = openSourcesMsgId === msg.id;
-                  const isLastAssistant =
-                    msg.role === "assistant" && msgIdx === messages.length - 1;
-                  const prevUserMsg = isLastAssistant
-                    ? [...messages.slice(0, msgIdx)].reverse().find((m) => m.role === "user")
-                    : undefined;
-                  return (
-                    <ChatMessage
-                      key={msg.id}
-                      role={msg.role}
-                      timestamp={msg.timestamp}
-                      actions={
-                        msg.role === "assistant" ? (
-                          <HStack gap={1} align="center">
-                            {msg.score !== undefined && (
-                              <Badge variant={msg.score >= 0.7 ? "success" : "warning"}>
-                                {msg.groundedViaLlm
-                                  ? workbenchCopy.copilotGroundedBadge
-                                  : workbenchCopy.copilotEvidenceBadge}
-                              </Badge>
-                            )}
-                            {msg.content && (
-                              <IconButton
-                                label={
-                                  copiedId === msg.id
-                                    ? workbenchCopy.copilotCopiedAction
-                                    : workbenchCopy.copilotCopyAction
-                                }
-                                icon={copiedId === msg.id ? <Check size={14} /> : <Copy size={14} />}
-                                onClick={() => handleCopy(msg.id, msg.content)}
-                              />
-                            )}
-                            {isLastAssistant && prevUserMsg && !busy && (
-                              <IconButton
-                                label={workbenchCopy.copilotRegenerateAction}
-                                icon={<RotateCcw size={14} />}
-                                onClick={() => void handleSend(prevUserMsg.content, prevUserMsg.id)}
-                              />
-                            )}
-                          </HStack>
-                        ) : !busy && editingMsg?.id !== msg.id ? (
-                          <IconButton
-                            label={workbenchCopy.copilotEditPromptAction}
-                            icon={<Pencil size={13} />}
-                            onClick={() => setEditingMsg({ id: msg.id, text: msg.content })}
-                          />
-                        ) : undefined
-                      }
-                    >
-                      {msg.role === "user" && editingMsg?.id === msg.id ? (
-                        <Stack gap={2}>
-                          <Textarea
-                            rows={2}
-                            value={editingMsg.text}
-                            onChange={(e) =>
-                              setEditingMsg({ id: msg.id, text: e.target.value })
-                            }
-                          />
-                          <HStack gap={2} justify="end">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setEditingMsg(null)}
-                            >
-                              {workbenchCopy.copilotCancelAction}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="primary"
-                              disabled={!editingMsg.text.trim()}
-                              onClick={() => void handleSend(editingMsg.text, msg.id)}
-                            >
-                              {workbenchCopy.copilotSaveResendAction}
-                            </Button>
-                          </HStack>
-                        </Stack>
-                      ) : msg.content ? (
-                        <MarkdownRenderer
-                          content={msg.content}
-                          onCitationClick={
-                            candidates.length > 0
-                              ? (index) => {
-                                  setOpenSourcesMsgId(msg.id);
-                                  setHighlightedCite({ msgId: msg.id, index });
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : (
-                        <HStack gap={2} align="center">
-                          <span
-                            className="inline-block size-2 animate-pulse rounded-full bg-brand-500"
-                            aria-hidden="true"
-                          />
-                          <Text variant="bodySm" tone="muted">
-                            {workbenchCopy.copilotThinking}
-                          </Text>
-                        </HStack>
-                      )}
-                      {candidates.length > 0 && (
-                        <Stack gap={2}>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setOpenSourcesMsgId(sourcesOpen ? null : msg.id)}
-                          >
-                            <HStack gap={1} align="center">
-                              <BookOpen size={13} aria-hidden="true" />
-                              <span>{workbenchCopy.copilotUsedSources(candidates.length)}</span>
-                              {sourcesOpen ? (
-                                <ChevronUp size={13} aria-hidden="true" />
-                              ) : (
-                                <ChevronDown size={13} aria-hidden="true" />
-                              )}
-                            </HStack>
-                          </Button>
-                          {sourcesOpen && (
-                            <Stack gap={2}>
-                              {candidates.map((cand, idx) => {
-                                const isHighlighted =
-                                  highlightedCite?.msgId === msg.id &&
-                                  highlightedCite.index === idx;
-                                return (
-                                  <Card key={`${msg.id}-src-${cand.chunk_id}`}>
-                                    <Stack gap={1}>
-                                      <HStack justify="between" align="center" gap={2} wrap>
-                                        <CodeBadge>{`[${idx + 1}] ${cand.source_name}`}</CodeBadge>
-                                        {isHighlighted && (
-                                          <Badge variant="success">
-                                            {`#${idx + 1}`}
-                                          </Badge>
-                                        )}
-                                      </HStack>
-                                      <Text variant="caption" tone="muted">
-                                        {cand.content}
-                                      </Text>
-                                    </Stack>
-                                  </Card>
-                                );
-                              })}
-                            </Stack>
-                          )}
-                        </Stack>
-                      )}
-                      {isLastAssistant && msg.content && !busy && (
-                        <HStack gap={1} wrap>
-                          {FOLLOW_UPS.map((prompt) => (
-                            <Button
-                              key={prompt}
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => void handleSend(prompt)}
-                            >
-                              {prompt}
-                            </Button>
-                          ))}
-                        </HStack>
-                      )}
-                    </ChatMessage>
-                  );
-                })}
-              </Stack>
-            )}
-          </ChatTranscript>
-          <ChatComposer
-            value={input}
-            onChange={setInput}
-            onSend={() => void handleSend()}
-            onStop={handleStop}
-            busy={busy || attaching}
-            leftActions={
-              <HStack gap={1} wrap align="center">
-                <Badge variant="neutral">
-                  {activeClient ? activeClient.name : workbenchCopy.copilotScopeAll}
-                </Badge>
-                <Badge variant="neutral">{activeModelLabel}</Badge>
-                {attaching && (
-                  <Badge variant="warning">{workbenchCopy.copilotAttachingLabel}</Badge>
-                )}
-                {attachment && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setAttachment(null)}
-                    aria-label={workbenchCopy.copilotRemoveAttachmentAction}
-                  >
-                    <HStack gap={1} align="center">
-                      <FileText size={12} aria-hidden="true" />
-                      <span>{attachment.name}</span>
-                      <X size={12} aria-hidden="true" />
-                    </HStack>
-                  </Button>
-                )}
-              </HStack>
-            }
-            rightActions={
-              <FileUploadTrigger
-                accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.txt,.md,.json"
-                onFileSelect={(file) => void handleAttachFile(file)}
-              >
-                <IconButton
-                  label={workbenchCopy.copilotAttachFileAction}
-                  icon={<Paperclip size={15} />}
-                />
-              </FileUploadTrigger>
-            }
-            placeholder={workbenchCopy.copilotPlaceholder}
+      <Box className="ca-copilot-toolbar">
+        <Stack gap={2}>
+          <HStack gap={2} align="center" justify="between" wrap>
+            <Text variant="caption" tone="muted">
+              {workbenchCopy.copilotGroundingHint}
+            </Text>
+            {activeClient?.name ? <Badge variant="neutral" dot>{activeClient.name}</Badge> : <Badge variant="warning">{workbenchCopy.noClientSelected}</Badge>}
+          </HStack>
+          <Grid columns={{ base: 1, sm: 2 }} gap={2}>
+            <Select
+              size="sm"
+              aria-label={workbenchCopy.copilotScopeLabel}
+              value={effectiveScopeMode}
+              onChange={(e) => setScopeMode(e.target.value as ScopeMode)}
+              options={[
+                {
+                  value: "both",
+                  label: workbenchCopy.copilotScopeBoth,
+                  disabled: activeClientId === null,
+                },
+                { value: "statutory_law", label: workbenchCopy.copilotScopeStatutory },
+                {
+                  value: "client_memory",
+                  label: workbenchCopy.copilotScopeClient,
+                  disabled: activeClientId === null,
+                },
+              ]}
+            />
+            <Input
+              size="sm"
+              type="date"
+              aria-label={workbenchCopy.copilotAsOfLabel}
+              value={asOfDate}
+              onChange={(e) => setAsOfDate(e.target.value)}
+            />
+          </Grid>
+        </Stack>
+      </Box>
+
+      <ChatTranscript
+        conversationKey={String(activeClientId ?? "global")}
+        userMessageKey={messages.at(-1)?.id}
+        busy={busy}
+      >
+        {messages.length === 0 ? (
+          <ChatWelcome
+            compact
+            icon={<Sparkles size={24} aria-hidden="true" />}
+            title={workbenchCopy.copilotWelcomeTitle}
+            description={workbenchCopy.copilotWelcomeBody}
+            suggestions={SUGGESTIONS}
+            onSelect={(prompt) => setInput(prompt)}
           />
-        </>
-      )}
+        ) : (
+          <Stack gap={3}>
+            {messages.map((msg) => (
+              <ChatMessage
+                key={msg.id}
+                role={msg.role}
+                timestamp={msg.timestamp}
+                actions={
+                  msg.score !== undefined ? (
+                    <HStack gap={2} wrap align="center">
+                      <Badge variant={msg.score >= 0.7 ? "success" : "warning"}>
+                        {`${msg.groundedViaLlm ? workbenchCopy.copilotGroundedBadge : workbenchCopy.copilotEvidenceBadge} · ${msg.score.toFixed(2)}`}
+                      </Badge>
+                      {msg.needsReview && (
+                        <Badge variant="warning" dot>
+                          {workbenchCopy.copilotReviewBadge}
+                        </Badge>
+                      )}
+                    </HStack>
+                  ) : undefined
+                }
+              >
+                <Stack gap={3}>
+                  <MarkdownRenderer content={msg.content} />
+                  {msg.candidates && msg.candidates.length > 0 && (
+                    <Accordion type="single" collapsible>
+                      <AccordionItem value="sources">
+                        <AccordionTrigger>
+                          <HStack gap={2} align="center">
+                            <BookOpen size={14} aria-hidden="true" />
+                            <Text variant="caption">
+                              {`${workbenchCopy.copilotSourcesTitle} (${msg.candidates.length})`}
+                            </Text>
+                          </HStack>
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          <Stack gap={2}>
+                            {msg.candidates.map((cand, idx) => (
+                              <Box key={`${cand.chunk_id}-${idx}`} className="ca-citation-card">
+                                <Stack gap={2}>
+                                  <HStack justify="between" align="center" wrap gap={2}>
+                                    <HStack gap={2} align="center" wrap>
+                                      <CodeBadge>{`[${idx + 1}]`}</CodeBadge>
+                                      <Badge
+                                        variant={
+                                          cand.scope === "statutory_law" ? "info" : "neutral"
+                                        }
+                                      >
+                                        {cand.scope}
+                                      </Badge>
+                                    </HStack>
+                                    <Badge variant="neutral">
+                                      {(cand.rerank_score ?? cand.rrf_score).toFixed(2)}
+                                    </Badge>
+                                  </HStack>
+                                  <Text variant="label">
+                                    {cand.source_title || cand.source_name}
+                                  </Text>
+                                  {cand.context_header && (
+                                    <Text variant="caption" tone="muted">
+                                      {cand.context_header}
+                                    </Text>
+                                  )}
+                                  <Box className="ca-citation-excerpt">{cand.content}</Box>
+                                  <HStack justify="between" align="center" wrap gap={2}>
+                                    <Text variant="caption" tone="muted">
+                                      {`${workbenchCopy.copilotAuthorityPrefix}: ${cand.issuing_authority ?? "-"} · ${workbenchCopy.copilotEffectivePrefix}: ${cand.effective_from ?? "-"}`}
+                                    </Text>
+                                    {cand.official_url && (
+                                      <ButtonLink variant="ghost" size="sm">
+                                        <a
+                                          href={cand.official_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          <ExternalLink size={12} aria-hidden="true" />
+                                          {workbenchCopy.copilotOpenSource}
+                                        </a>
+                                      </ButtonLink>
+                                    )}
+                                  </HStack>
+                                </Stack>
+                              </Box>
+                            ))}
+                          </Stack>
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
+                  )}
+                  {msg.needsReview && !msg.candidates?.length && (
+                    <HStack gap={2} align="center">
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <Text variant="caption" tone="muted">
+                        {workbenchCopy.copilotNoEvidence}
+                      </Text>
+                    </HStack>
+                  )}
+                </Stack>
+              </ChatMessage>
+            ))}
+          </Stack>
+        )}
+      </ChatTranscript>
+      <ChatComposer
+        value={input}
+        onChange={setInput}
+        onSend={() => void handleSend()}
+        onStop={() => setBusy(false)}
+        busy={busy}
+        placeholder={workbenchCopy.copilotPlaceholder}
+      />
     </AssistantPanel>
   );
 }

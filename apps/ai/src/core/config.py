@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     KNOWLEDGE_PACK_AUTO_SYNC: bool = True
     KNOWLEDGE_PACK_REPO: str = "iSamarthDubey/ordline"
     KNOWLEDGE_PACK_IDS: str = ""
+    AI_AUTH_TOKEN: str = ""
 
 
 @dataclass(frozen=True, slots=True)

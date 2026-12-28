@@ -29,7 +29,7 @@ export function createCoreApiClient() {
     typeof window === "undefined"
       ? "http://localhost/api/core"
       : `${window.location.origin}/api/core`;
-  const client = createClient<ApiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<ApiPaths>({ baseUrl });
   client.use(byokMiddleware);
   return client;
 }
@@ -39,7 +39,7 @@ export function createAiApiClient() {
     typeof window === "undefined"
       ? "http://localhost/api/ai"
       : `${window.location.origin}/api/ai`;
-  const client = createClient<AiPaths>({ baseUrl, credentials: "same-origin" });
+  const client = createClient<AiPaths>({ baseUrl });
   client.use(byokMiddleware);
   return client;
 }
@@ -70,28 +70,20 @@ function extractErrorDetails(error: unknown): { message: string; code?: string }
   }
   return {
     message:
-      typeof detail === "string"
-        ? detail
-        : typeof record.message === "string"
-          ? record.message
+      typeof record.message === "string"
+        ? record.message
+        : typeof record.error === "string"
+          ? record.error
           : "Request failed.",
   };
 }
 
-type WireResult<TData = unknown> = {
-  data?: TData;
-  error?: unknown;
-  response: Response;
-};
-
-export async function unwrapApi<TData>(operation: Promise<WireResult<TData>>): Promise<TData> {
-  const result = await operation;
-  if (!result.response.ok) {
-    const { message, code } = extractErrorDetails(result.error);
-    throw new ApiError(message, result.response.status, code);
-  }
-  if (result.data === undefined || result.data === null) {
-    throw new ApiError("Server returned an empty response.", 502);
-  }
-  return result.data;
+export function unwrapApi<T, E>(
+  result: Promise<{ data?: T; error?: E; response: Response }>,
+): Promise<T> {
+  return result.then(({ data, error, response }) => {
+    if (response.ok && data !== undefined) return data;
+    const { message, code } = extractErrorDetails(error);
+    throw new ApiError(message || response.statusText || "Request failed.", response.status, code);
+  });
 }

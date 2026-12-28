@@ -1,8 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, ChevronDown, ChevronUp, Download, Pencil, Plus, Sparkles, XCircle } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { CheckCheck, Eye, Pencil, Plus, XCircle } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
@@ -19,21 +19,20 @@ import {
   FormField,
   FormModal,
   Grid,
+  Heading,
   HStack,
   Input,
   MetricStrip,
-  PageHeader,
   Select,
   Stack,
   TableSkeleton,
   Text,
   type DataColumn,
 } from "@/design-system";
-import { SplitViewReader } from "@/design-system/patterns/table/SplitViewReader";
+import { DetailDrawer } from "@/design-system/patterns/table/DetailDrawer";
 import {
   approveVouchers,
   createManualVoucher,
-  getPendingTallyBatch,
   listTallyLedgers,
   listVouchers,
   rejectVouchers,
@@ -58,9 +57,22 @@ function counterpartyIndex(row: VoucherResponse): number {
   return 0;
 }
 
+function totalDebitAmount(row: VoucherResponse): number {
+  const debits = row.lines_json
+    .filter((l) => Boolean(l.is_debit))
+    .reduce((acc, l) => acc + Number(l.amount ?? 0), 0);
+  if (debits > 0) return debits;
+  return row.lines_json[0] ? Number(row.lines_json[0].amount ?? 0) : 0;
+}
+
+function totalCreditAmount(row: VoucherResponse): number {
+  return row.lines_json
+    .filter((l) => !l.is_debit)
+    .reduce((acc, l) => acc + Number(l.amount ?? 0), 0);
+}
+
 function primaryAmount(row: VoucherResponse): string {
-  const first = row.lines_json[0];
-  return first ? formatAmount(String(first.amount)) : "0.00";
+  return formatAmount(totalDebitAmount(row));
 }
 
 function ledgerSummary(row: VoucherResponse): string {
@@ -70,14 +82,16 @@ function ledgerSummary(row: VoucherResponse): string {
 }
 
 export function VouchersView() {
-  const { activeClientId, openCopilot } = useClientWorkspace();
+  const { activeClientId } = useClientWorkspace();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [inspectedId, setInspectedId] = useState<number | null>(null);
   const [learnToken, setLearnToken] = useState("");
   const [learnLedger, setLearnLedger] = useState("");
+  const [learnGst, setLearnGst] = useState("");
+  const [learnTds, setLearnTds] = useState("");
+  const [inspectedVoucher, setInspectedVoucher] = useState<VoucherResponse | null>(null);
   const [editingVoucher, setEditingVoucher] = useState<VoucherResponse | null>(null);
   const [editCounterparty, setEditCounterparty] = useState("");
   const [editNarration, setEditNarration] = useState("");
@@ -114,13 +128,21 @@ export function VouchersView() {
         activeClientId!,
         ids,
         learnToken.trim() && learnLedger.trim()
-          ? { token: learnToken.trim(), ledger: learnLedger.trim() }
+          ? {
+              token: learnToken.trim(),
+              ledger: learnLedger.trim(),
+              gstTreatment: learnGst.trim() || undefined,
+              tdsSection: learnTds.trim() || undefined,
+            }
           : undefined,
       ),
     onSuccess: async () => {
       setSelectedIds([]);
       setLearnToken("");
       setLearnLedger("");
+      setLearnGst("");
+      setLearnTds("");
+      setInspectedVoucher(null);
       await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
       await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
       toast.success(workbenchCopy.approvedToast);
@@ -134,6 +156,7 @@ export function VouchersView() {
     mutationFn: (ids: number[]) => rejectVouchers(activeClientId!, ids),
     onSuccess: async () => {
       setSelectedIds([]);
+      setInspectedVoucher(null);
       await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
       await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
       toast.success(workbenchCopy.rejectedToast);
@@ -158,8 +181,11 @@ export function VouchersView() {
         lines: updatedLines,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (updated) => {
       setEditingVoucher(null);
+      if (updated) {
+        setInspectedVoucher(updated);
+      }
       await queryClient.invalidateQueries({ queryKey: ["vouchers", activeClientId] });
       toast.success(workbenchCopy.updatedToast);
     },
@@ -231,25 +257,6 @@ export function VouchersView() {
     );
   }, [vouchersQuery.data, search]);
 
-  const inspectedIndex = useMemo(
-    () => (inspectedId === null ? -1 : filtered.findIndex((item) => item.id === inspectedId)),
-    [filtered, inspectedId],
-  );
-  const inspectedVoucher = inspectedIndex >= 0 ? filtered[inspectedIndex] : null;
-
-  const stepInspected = useCallback(
-    (delta: number) => {
-      if (filtered.length === 0) return;
-      if (inspectedIndex < 0) {
-        setInspectedId(filtered[0].id);
-        return;
-      }
-      const nextIdx = Math.max(0, Math.min(filtered.length - 1, inspectedIndex + delta));
-      setInspectedId(filtered[nextIdx].id);
-    },
-    [filtered, inspectedIndex],
-  );
-
   const draftIds = useMemo(
     () => filtered.filter((row) => row.status === "draft").map((row) => row.id),
     [filtered],
@@ -266,102 +273,19 @@ export function VouchersView() {
     setSelectedIds(checked ? draftIds : []);
   };
 
-  const handleDownloadTallyXml = async () => {
-    if (activeClientId === null) return;
-    try {
-      const batch = await getPendingTallyBatch(activeClientId);
-      if (!batch.tally_xml || batch.voucher_count === 0) {
-        toast.error(workbenchCopy.noDataDescription);
-        return;
-      }
-      const blob = new Blob([batch.tally_xml], { type: "application/xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `tally-vouchers-client-${activeClientId}.xml`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      toast.success(`${workbenchCopy.tallyXmlDownloadedToast} (${batch.voucher_count})`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    }
+  const openEditModal = (row: VoucherResponse) => {
+    const idx = counterpartyIndex(row);
+    const currentLedger = row.lines_json[idx] ? String(row.lines_json[idx].ledger_name) : "";
+    setEditingVoucher(row);
+    setEditCounterparty(currentLedger);
+    setEditNarration(row.narration);
   };
-
-  const openEditModal = useCallback(
-    (row: VoucherResponse) => {
-      const idx = counterpartyIndex(row);
-      const currentLedger = row.lines_json[idx] ? String(row.lines_json[idx].ledger_name) : "";
-      setEditingVoucher(row);
-      setEditCounterparty(currentLedger);
-      setEditNarration(row.narration);
-      if (!learnToken.trim()) {
-        const candidate = row.narration
-          .split(/[^A-Za-z0-9]+/)
-          .filter((w) => w.length >= 4 && !/^(NEFT|IMPS|RTGS|UPI|BANK|CASH|PAYMENT|RECEIPT)$/i.test(w))
-          .sort((a, b) => b.length - a.length)[0];
-        if (candidate) setLearnToken(candidate.toUpperCase());
-      }
-      if (!learnLedger.trim() && currentLedger) {
-        setLearnLedger(currentLedger);
-      }
-    },
-    [learnLedger, learnToken],
-  );
 
   const handleEditSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editCounterparty.trim()) return;
     updateMutation.mutate();
   };
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (editingVoucher !== null || newVoucherOpen) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      const key = event.key.toLowerCase();
-      if (key === "j" || event.key === "ArrowDown") {
-        event.preventDefault();
-        stepInspected(1);
-      } else if (key === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        stepInspected(-1);
-      } else if (key === "a" && inspectedVoucher?.status === "draft") {
-        event.preventDefault();
-        approveMutation.mutate([inspectedVoucher.id]);
-        stepInspected(1);
-      } else if (key === "r" && inspectedVoucher?.status === "draft") {
-        event.preventDefault();
-        rejectMutation.mutate([inspectedVoucher.id]);
-        stepInspected(1);
-      } else if (key === "e" && inspectedVoucher?.status === "draft") {
-        event.preventDefault();
-        openEditModal(inspectedVoucher);
-      } else if (event.key === "Escape" && inspectedVoucher !== null) {
-        setInspectedId(null);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    approveMutation,
-    editingVoucher,
-    inspectedVoucher,
-    newVoucherOpen,
-    openEditModal,
-    rejectMutation,
-    stepInspected,
-  ]);
 
   const columns: DataColumn<VoucherResponse>[] = useMemo(
     () => [
@@ -396,6 +320,11 @@ export function VouchersView() {
               <Badge variant={row.confidence >= 0.8 ? "success" : "warning"}>
                 {formatPercent(row.confidence)}
               </Badge>
+              {row.lines_json.length > 2 && (
+                <Badge variant="neutral">
+                  {`${row.lines_json.length} ${workbenchCopy.voucherMultiLineSuffix}`}
+                </Badge>
+              )}
             </HStack>
           </Stack>
         ),
@@ -416,7 +345,7 @@ export function VouchersView() {
             </Badge>
             {row.audit_flags_json.map((flag, fIdx) => (
               <Badge key={fIdx} variant="danger">
-                {String(flag.clause ?? workbenchCopy.statusFailed)}
+                {String(flag.clause ?? flag.code ?? workbenchCopy.statusFailed)}
               </Badge>
             ))}
           </HStack>
@@ -431,34 +360,32 @@ export function VouchersView() {
             <Button
               variant="ghost"
               size="sm"
-              icon={<Sparkles size={14} aria-hidden="true" />}
-              onClick={() => {
-                const flags = row.audit_flags_json
-                  .map((f) => String(f.clause ?? ""))
-                  .filter(Boolean)
-                  .join(", ");
-                openCopilot(
-                  `Explain the accounting ledger, GST ITC eligibility, and TDS applicability for voucher "${row.narration}" (Amount: ₹${primaryAmount(row)}, Current Ledger: ${ledgerSummary(row)}${flags ? `, Audit Flags: ${flags}` : ""}).`,
-                );
+              icon={<Eye size={14} aria-hidden="true" />}
+              onClick={(e) => {
+                e.stopPropagation();
+                setInspectedVoucher(row);
               }}
             >
-              {workbenchCopy.askAiRowAction}
+              {workbenchCopy.overviewStepAction}
             </Button>
-            {row.status === "draft" ? (
+            {row.status === "draft" && (
               <Button
                 variant="ghost"
                 size="sm"
                 icon={<Pencil size={14} aria-hidden="true" />}
-                onClick={() => openEditModal(row)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openEditModal(row);
+                }}
               >
                 {workbenchCopy.editLedgerAction}
               </Button>
-            ) : null}
+            )}
           </HStack>
         ),
       },
     ],
-    [openCopilot, openEditModal],
+    [],
   );
 
   if (activeClientId === null) {
@@ -472,47 +399,47 @@ export function VouchersView() {
 
   return (
     <Stack gap={5}>
-      <PageHeader
-        title={workbenchCopy.vouchersTitle}
-        subtitle={workbenchCopy.vouchersSubtitle}
-        actions={
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerVouchers}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.vouchersTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.vouchersSubtitle}</Text>
+          </Box>
           <HStack gap={2} wrap>
-            <Button
-              variant="secondary"
-              icon={<Download size={16} aria-hidden="true" />}
-              disabled={queuedTotal === 0}
-              onClick={() => void handleDownloadTallyXml()}
-            >
-              {`${workbenchCopy.downloadTallyXmlAction} (${queuedTotal})`}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<Plus size={16} aria-hidden="true" />}
-              onClick={() => setNewVoucherOpen(true)}
-            >
-              {workbenchCopy.newVoucherAction}
-            </Button>
-            <Button
-              variant="secondary"
-              icon={<XCircle size={16} aria-hidden="true" />}
-              loading={rejectMutation.isPending}
-              disabled={selectedIds.length === 0}
-              onClick={() => rejectMutation.mutate(selectedIds)}
-            >
-              {`${workbenchCopy.rejectSelectedAction} (${selectedIds.length})`}
-            </Button>
-            <Button
-              variant="primary"
-              icon={<CheckCheck size={16} aria-hidden="true" />}
-              loading={approveMutation.isPending}
-              disabled={selectedIds.length === 0}
-              onClick={() => approveMutation.mutate(selectedIds)}
-            >
-              {`${workbenchCopy.approveSelectedAction} (${selectedIds.length})`}
-            </Button>
+            <Badge variant="warning">{`${draftTotal} pending`}</Badge>
+            <Badge variant="info">{`${queuedTotal} queued`}</Badge>
+            <Badge variant="success">{`${syncedTotal} synced`}</Badge>
           </HStack>
-        }
-      />
+        </Box>
+      </Box>
+      <HStack gap={2} wrap justify="end">
+        <Button
+          variant="secondary"
+          icon={<Plus size={16} aria-hidden="true" />}
+          onClick={() => setNewVoucherOpen(true)}
+        >
+          {workbenchCopy.newVoucherAction}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<XCircle size={16} aria-hidden="true" />}
+          loading={rejectMutation.isPending}
+          disabled={selectedIds.length === 0}
+          onClick={() => rejectMutation.mutate(selectedIds)}
+        >
+          {`${workbenchCopy.rejectSelectedAction} (${selectedIds.length})`}
+        </Button>
+        <Button
+          variant="primary"
+          icon={<CheckCheck size={16} aria-hidden="true" />}
+          loading={approveMutation.isPending}
+          disabled={selectedIds.length === 0}
+          onClick={() => approveMutation.mutate(selectedIds)}
+        >
+          {`${workbenchCopy.approveSelectedAction} (${selectedIds.length})`}
+        </Button>
+      </HStack>
 
       <MetricStrip
         label={workbenchCopy.vouchersTitle}
@@ -548,30 +475,45 @@ export function VouchersView() {
               ]}
             />
           </HStack>
-          {selectedIds.length > 0 && (
-            <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-              <FormField label={workbenchCopy.learnTokenLabel}>
-                <Input
-                  value={learnToken}
-                  placeholder={workbenchCopy.learnTokenPlaceholder}
-                  onChange={(e) => setLearnToken(e.target.value)}
-                />
+          <Grid columns={{ base: 1, sm: 2, lg: 4 }} gap={3}>
+            <FormField label={workbenchCopy.learnTokenLabel}>
+              <Input
+                value={learnToken}
+                placeholder={workbenchCopy.learnTokenPlaceholder}
+                onChange={(e) => setLearnToken(e.target.value)}
+              />
+            </FormField>
+            {ledgerOptions.length > 0 ? (
+              <Select
+                label={workbenchCopy.learnLedgerLabel}
+                value={learnLedger}
+                placeholder={workbenchCopy.bankLedgerPlaceholder}
+                options={ledgerOptions}
+                onChange={(e) => setLearnLedger(e.target.value)}
+              />
+            ) : (
+              <FormField label={workbenchCopy.learnLedgerLabel}>
+                <Input value={learnLedger} onChange={(e) => setLearnLedger(e.target.value)} />
               </FormField>
-              {ledgerOptions.length > 0 ? (
-                <Select
-                  label={workbenchCopy.learnLedgerLabel}
-                  value={learnLedger}
-                  placeholder={workbenchCopy.bankLedgerPlaceholder}
-                  options={ledgerOptions}
-                  onChange={(e) => setLearnLedger(e.target.value)}
-                />
-              ) : (
-                <FormField label={workbenchCopy.learnLedgerLabel}>
-                  <Input value={learnLedger} onChange={(e) => setLearnLedger(e.target.value)} />
-                </FormField>
-              )}
-            </Grid>
-          )}
+            )}
+            <FormField label={workbenchCopy.ruleGstTreatmentLabel}>
+              <Input
+                value={learnGst}
+                placeholder={workbenchCopy.learnGstTreatmentPlaceholder}
+                onChange={(e) => setLearnGst(e.target.value)}
+              />
+            </FormField>
+            <FormField label={workbenchCopy.ruleTdsSectionLabel}>
+              <Input
+                value={learnTds}
+                placeholder={workbenchCopy.learnTdsSectionPlaceholder}
+                onChange={(e) => setLearnTds(e.target.value)}
+              />
+            </FormField>
+          </Grid>
+          <Text variant="caption" tone="muted">
+            {workbenchCopy.voucherInspectHint}
+          </Text>
         </Stack>
       </Card>
 
@@ -582,135 +524,115 @@ export function VouchersView() {
       {vouchersQuery.isLoading ? (
         <TableSkeleton />
       ) : (
-        <Grid columns={inspectedVoucher ? { base: 1, lg: 2 } : 1} gap={4}>
-          <DataTable
-            columns={columns}
-            rows={filtered}
-            getRowKey={(row) => row.id}
-            selectedKeys={selectedIds}
-            isRowSelectable={(row) => row.status === "draft"}
-            onRowClick={(row) => setInspectedId(row.id)}
-            onToggleRow={toggleRow}
-            onToggleAll={toggleAll}
-            selectAllLabel={workbenchCopy.colSelectAll}
-            emptyTitle={workbenchCopy.noDataTitle}
-            emptyDescription={workbenchCopy.noDataDescription}
-          />
-          {inspectedVoucher && (
-            <SplitViewReader
-              open
-              onClose={() => setInspectedId(null)}
-              title={`${inspectedVoucher.voucher_type} · ${inspectedVoucher.reference}`}
-              subtitle={`${inspectedVoucher.voucher_date} · ${inspectedVoucher.source_tier} (${formatPercent(inspectedVoucher.confidence)})`}
-              actions={
-                <HStack gap={2} justify="between" wrap className="w-full">
-                  <HStack gap={1}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={<ChevronUp size={14} aria-hidden="true" />}
-                        disabled={inspectedIndex <= 0}
-                        onClick={() => stepInspected(-1)}
-                      >
-                        {workbenchCopy.voucherPrevShortcut}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={<ChevronDown size={14} aria-hidden="true" />}
-                        disabled={inspectedIndex >= filtered.length - 1}
-                        onClick={() => stepInspected(1)}
-                      >
-                        {workbenchCopy.voucherNextShortcut}
-                      </Button>
-                  </HStack>
-                  {inspectedVoucher.status === "draft" && (
-                    <HStack gap={2} wrap>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={<Pencil size={14} aria-hidden="true" />}
-                        onClick={() => openEditModal(inspectedVoucher)}
-                      >
-                        {`${workbenchCopy.editLedgerAction} (E)`}
-                      </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          icon={<XCircle size={14} aria-hidden="true" />}
-                          loading={rejectMutation.isPending}
-                          onClick={() => {
-                            rejectMutation.mutate([inspectedVoucher.id]);
-                            stepInspected(1);
-                          }}
-                        >
-                          {workbenchCopy.voucherRejectShortcut}
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          icon={<CheckCheck size={14} aria-hidden="true" />}
-                          loading={approveMutation.isPending}
-                          onClick={() => {
-                            approveMutation.mutate([inspectedVoucher.id]);
-                            stepInspected(1);
-                          }}
-                        >
-                          {workbenchCopy.voucherApproveShortcut}
-                        </Button>
-                    </HStack>
-                  )}
-                </HStack>
-              }
-            >
-              <DetailGrid columns={2}>
-                <DetailField label={workbenchCopy.colAmount} value={primaryAmount(inspectedVoucher)} />
-                <DetailField label={workbenchCopy.colFlags} value={inspectedVoucher.status} />
-                <DetailField
-                  label={workbenchCopy.colCounterparty}
-                  value={ledgerSummary(inspectedVoucher)}
-                />
-                <DetailField label={workbenchCopy.colReference} value={inspectedVoucher.reference} />
-              </DetailGrid>
+        <DataTable
+          columns={columns}
+          rows={filtered}
+          getRowKey={(row) => row.id}
+          selectedKeys={selectedIds}
+          isRowSelectable={(row) => row.status === "draft"}
+          onToggleRow={toggleRow}
+          onToggleAll={toggleAll}
+          onRowClick={(row) => setInspectedVoucher(row)}
+          selectAllLabel={workbenchCopy.colSelectAll}
+          emptyTitle={workbenchCopy.noDataTitle}
+          emptyDescription={workbenchCopy.noDataDescription}
+        />
+      )}
 
-              <Stack gap={1}>
-                <Text variant="label">{workbenchCopy.colNarration}</Text>
-                <Text variant="bodySm">{inspectedVoucher.narration}</Text>
-              </Stack>
+      <DetailDrawer
+        open={inspectedVoucher !== null}
+        onClose={() => setInspectedVoucher(null)}
+        title={inspectedVoucher ? `${inspectedVoucher.voucher_type} · ${inspectedVoucher.reference}` : workbenchCopy.voucherInspectorTitle}
+        subtitle={inspectedVoucher?.narration}
+      >
+        {inspectedVoucher && (
+          <Stack gap={4}>
+            <HStack gap={2} wrap align="center">
+              <Badge
+                variant={STATUS_BADGE[inspectedVoucher.status as keyof typeof STATUS_BADGE] ?? "neutral"}
+                dot
+              >
+                {inspectedVoucher.status}
+              </Badge>
+              <Badge variant="info">{inspectedVoucher.source_tier}</Badge>
+              <Badge variant={inspectedVoucher.confidence >= 0.8 ? "success" : "warning"}>
+                {formatPercent(inspectedVoucher.confidence)}
+              </Badge>
+            </HStack>
 
+            <DetailGrid columns={2}>
+              <DetailField label={workbenchCopy.colDate} value={inspectedVoucher.voucher_date} />
+              <DetailField label={workbenchCopy.voucherMetaGuid} value={inspectedVoucher.guid} />
+              <DetailField
+                label={workbenchCopy.voucherTotalDebits}
+                value={formatAmount(totalDebitAmount(inspectedVoucher))}
+              />
+              <DetailField
+                label={workbenchCopy.voucherTotalCredits}
+                value={formatAmount(totalCreditAmount(inspectedVoucher))}
+              />
+            </DetailGrid>
+
+            <Stack gap={2}>
+              <Text variant="label">{workbenchCopy.voucherDrCrLinesTitle}</Text>
               <Stack gap={2}>
-                <Text variant="label">{workbenchCopy.voucherLinesTitle}</Text>
                 {inspectedVoucher.lines_json.map((line, idx) => (
-                  <HStack key={idx} justify="between" align="center">
-                    <Text variant="bodySm">{String(line.ledger_name)}</Text>
-                    <HStack gap={2}>
-                      <Badge variant={line.is_debit ? "info" : "neutral"}>
-                        {line.is_debit ? "Dr" : "Cr"}
-                      </Badge>
+                  <Box key={`${String(line.ledger_name)}-${idx}`} className="ca-balance-row">
+                    <HStack justify="between" align="center" gap={2}>
+                      <HStack gap={2} align="center">
+                        <Badge variant={line.is_debit ? "warning" : "info"}>
+                          {line.is_debit ? workbenchCopy.voucherDebitTag : workbenchCopy.voucherCreditTag}
+                        </Badge>
+                        <Text variant="bodySm">{String(line.ledger_name)}</Text>
+                      </HStack>
                       <Text variant="label">{formatAmount(String(line.amount))}</Text>
                     </HStack>
-                  </HStack>
+                  </Box>
                 ))}
               </Stack>
+            </Stack>
 
-              {inspectedVoucher.audit_flags_json.length > 0 && (
-                <Stack gap={2}>
-                  <Text variant="label">{workbenchCopy.colFlags}</Text>
-                  {inspectedVoucher.audit_flags_json.map((flag, fIdx) => (
-                    <AlertBanner key={fIdx} variant="danger">
-                      {String(flag.clause ?? workbenchCopy.statusFailed)}
-                    </AlertBanner>
-                  ))}
-                </Stack>
-              )}
+            {inspectedVoucher.audit_flags_json.length > 0 && (
+              <Stack gap={2}>
+                <Text variant="label">{workbenchCopy.voucherAuditFlagsTitle}</Text>
+                {inspectedVoucher.audit_flags_json.map((flag, idx) => (
+                  <AlertBanner key={idx} variant="danger">
+                    {`${String(flag.code ?? flag.clause ?? "")}: ${String(flag.detail ?? "")} (${formatAmount(String(flag.amount ?? "0.00"))})`}
+                  </AlertBanner>
+                ))}
+              </Stack>
+            )}
 
-              <Text variant="caption" tone="muted">
-                {workbenchCopy.voucherShortcutsHint}
-              </Text>
-            </SplitViewReader>
-          )}
-        </Grid>
-      )}
+            {inspectedVoucher.status === "draft" && (
+              <HStack gap={2} justify="end" wrap>
+                <Button
+                  variant="secondary"
+                  icon={<Pencil size={14} aria-hidden="true" />}
+                  onClick={() => openEditModal(inspectedVoucher)}
+                >
+                  {workbenchCopy.editLedgerAction}
+                </Button>
+                <Button
+                  variant="secondary"
+                  icon={<XCircle size={14} aria-hidden="true" />}
+                  loading={rejectMutation.isPending}
+                  onClick={() => rejectMutation.mutate([inspectedVoucher.id])}
+                >
+                  {workbenchCopy.rejectSelectedAction}
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={<CheckCheck size={14} aria-hidden="true" />}
+                  loading={approveMutation.isPending}
+                  onClick={() => approveMutation.mutate([inspectedVoucher.id])}
+                >
+                  {workbenchCopy.approveSelectedAction}
+                </Button>
+              </HStack>
+            )}
+          </Stack>
+        )}
+      </DetailDrawer>
 
       <FormModal
         open={editingVoucher !== null}

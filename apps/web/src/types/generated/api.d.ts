@@ -178,7 +178,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/ingestion/bank-pdf-to-csv": {
+    "/api/v1/knowledge/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Knowledge Sources */
+        get: operations["list_knowledge_sources_api_v1_knowledge_sources_get"];
+        put?: never;
+        /** Create Knowledge Source */
+        post: operations["create_knowledge_source_api_v1_knowledge_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Knowledge Versions */
+        get: operations["list_knowledge_versions_api_v1_knowledge_versions_get"];
+        put?: never;
+        /** Create Knowledge Version */
+        post: operations["create_knowledge_version_api_v1_knowledge_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/verify": {
         parameters: {
             query?: never;
             header?: never;
@@ -187,11 +223,76 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Bank Pdf To Csv
-         * @description Extract bank PDF/image statement text and structure rows into CSV for math gate.
-         */
-        post: operations["bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post"];
+        /** Verify Knowledge Version */
+        post: operations["verify_knowledge_version_api_v1_knowledge_versions__version_id__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transition Knowledge Version Status */
+        post: operations["transition_knowledge_version_status_api_v1_knowledge_versions__version_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Knowledge Document */
+        post: operations["upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Extract Uploaded Knowledge Document */
+        post: operations["extract_uploaded_knowledge_document_api_v1_knowledge_versions__version_id__extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/versions/{version_id}/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ingest Verified Knowledge Document */
+        post: operations["ingest_verified_knowledge_document_api_v1_knowledge_versions__version_id__ingest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -778,19 +879,6 @@ export interface components {
             /** Tds Deducted */
             tds_deducted?: number | string | null;
         };
-        /** BankPdfToCsvResponse */
-        BankPdfToCsvResponse: {
-            /** Filename */
-            filename: string;
-            /** Masked Text */
-            masked_text: string;
-            /** Csv Text */
-            csv_text: string;
-            /** Opening Balance */
-            opening_balance: string;
-            /** Row Count */
-            row_count: number;
-        };
         /** BankReconFinding */
         BankReconFinding: {
             /** Reference */
@@ -926,16 +1014,6 @@ export interface components {
              */
             debit?: number | string;
         };
-        /** Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post */
-        Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post: {
-            /**
-             * File
-             * Format: binary
-             */
-            file: Blob;
-            /** Password */
-            password?: string | null;
-        };
         /** Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post */
         Body_extract_pdf_text_api_v1_ingestion_extract_pdf_post: {
             /**
@@ -945,6 +1023,14 @@ export interface components {
             file: Blob;
             /** Password */
             password?: string | null;
+        };
+        /** Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post */
+        Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: Blob;
         };
         /** BookPaymentRecord */
         BookPaymentRecord: {
@@ -1140,6 +1226,37 @@ export interface components {
              * @enum {string}
              */
             source_tier?: "exact_rule" | "hybrid_rag" | "llm_fallback" | "human_fallback" | "manual";
+        };
+        /** CreateKnowledgeSourceRequest */
+        CreateKnowledgeSourceRequest: {
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Jurisdiction */
+            jurisdiction: string;
+            /** Issuing Authority */
+            issuing_authority: string;
+            /** Description */
+            description?: string | null;
+        };
+        /** CreateKnowledgeVersionRequest */
+        CreateKnowledgeVersionRequest: {
+            /** Source Id */
+            source_id: number;
+            /** Version Label */
+            version_label: string;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /**
+             * Official Url
+             * Format: uri
+             */
+            official_url: string;
         };
         /** DocumentSummaryResponse */
         DocumentSummaryResponse: {
@@ -1592,6 +1709,93 @@ export interface components {
             /** Deduplicated */
             deduplicated: boolean;
             invoice: components["schemas"]["GSTInvoiceRecord-Output"];
+        };
+        /** KnowledgeExtractionResponse */
+        KnowledgeExtractionResponse: {
+            /** Version Id */
+            version_id: number;
+            /** Extraction Status */
+            extraction_status: string;
+            /** Extracted Sha256 */
+            extracted_sha256: string;
+            /** Extracted Storage Key */
+            extracted_storage_key: string;
+            /** Character Count */
+            character_count: number;
+            /** Page Count */
+            page_count: number;
+        };
+        /** KnowledgeSourceResponse */
+        KnowledgeSourceResponse: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Jurisdiction */
+            jurisdiction: string;
+            /** Issuing Authority */
+            issuing_authority: string;
+            /** Description */
+            description: string | null;
+        };
+        /** KnowledgeUploadResponse */
+        KnowledgeUploadResponse: {
+            /** Version Id */
+            version_id: number;
+            /** Source Id */
+            source_id: number;
+            /** Filename */
+            filename: string;
+            /** File Sha256 */
+            file_sha256: string;
+            /** Storage Key */
+            storage_key: string;
+            /** Status */
+            status: string;
+        };
+        /** KnowledgeVersionResponse */
+        KnowledgeVersionResponse: {
+            /** Id */
+            id: number;
+            /** Source Id */
+            source_id: number;
+            /** Version Label */
+            version_label: string;
+            /** Publication Date */
+            publication_date: string | null;
+            /** Effective From */
+            effective_from: string | null;
+            /** Effective To */
+            effective_to: string | null;
+            /** Official Url */
+            official_url: string | null;
+            /** File Sha256 */
+            file_sha256: string | null;
+            /** Storage Key */
+            storage_key: string | null;
+            /** Original Filename */
+            original_filename?: string | null;
+            /** Extracted Sha256 */
+            extracted_sha256?: string | null;
+            /** Extracted Storage Key */
+            extracted_storage_key?: string | null;
+            /**
+             * Extraction Status
+             * @default not_started
+             */
+            extraction_status?: string;
+            /** Extraction Error */
+            extraction_error?: string | null;
+            /** Status */
+            status: string;
+            /** Verified By */
+            verified_by?: string | null;
+            /** Verified At */
+            verified_at?: string | null;
+            /** Verification Notes */
+            verification_notes?: string | null;
         };
         /** MappingRuleDTO */
         MappingRuleDTO: {
@@ -2064,6 +2268,19 @@ export interface components {
              */
             tds_already_deducted?: number | string;
         };
+        /** VerifyKnowledgeVersionRequest */
+        VerifyKnowledgeVersionRequest: {
+            /** Effective From */
+            effective_from?: string | null;
+            /** Effective To */
+            effective_to?: string | null;
+            /** Publication Date */
+            publication_date?: string | null;
+            /** Verified By */
+            verified_by?: string | null;
+            /** Verification Notes */
+            verification_notes?: string | null;
+        };
         /** VoucherResponse */
         VoucherResponse: {
             /** Id */
@@ -2480,7 +2697,27 @@ export interface operations {
             };
         };
     };
-    bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post: {
+    list_knowledge_sources_api_v1_knowledge_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"][];
+                };
+            };
+        };
+    };
+    create_knowledge_source_api_v1_knowledge_sources_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2489,7 +2726,108 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_bank_pdf_to_csv_api_v1_ingestion_bank_pdf_to_csv_post"];
+                "application/json": components["schemas"]["CreateKnowledgeSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_versions_api_v1_knowledge_versions_get: {
+        parameters: {
+            query?: {
+                source_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_version_api_v1_knowledge_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKnowledgeVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_knowledge_version_api_v1_knowledge_versions__version_id__verify_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-reviewer-id"?: string | null;
+            };
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VerifyKnowledgeVersionRequest"] | null;
             };
         };
         responses: {
@@ -2499,7 +2837,139 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BankPdfToCsvResponse"];
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transition_knowledge_version_status_api_v1_knowledge_versions__version_id__status_post: {
+        parameters: {
+            query: {
+                status: "rejected" | "superseded";
+            };
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_knowledge_document_api_v1_knowledge_versions__version_id__upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeUploadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_uploaded_knowledge_document_api_v1_knowledge_versions__version_id__extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeExtractionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_verified_knowledge_document_api_v1_knowledge_versions__version_id__ingest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number | string;
+                    };
                 };
             };
             /** @description Validation Error */

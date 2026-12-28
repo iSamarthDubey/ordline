@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/app"
     REDIS_URL: str = "redis://127.0.0.1:6379/0"
     AI_SERVICE_URL: str = "http://127.0.0.1:8001"
+    API_AUTH_TOKEN: str = ""
+    AI_SERVICE_TOKEN: str = ""
+    KNOWLEDGE_STORAGE_DIR: str = "storage/knowledge"
 
 
 @lru_cache

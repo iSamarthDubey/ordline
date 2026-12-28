@@ -35,6 +35,22 @@ class PdfTextExtractor(Protocol):
 class PdfPlumberExtractor:
     """Default local PDF text extractor supporting password-protected bank PDFs."""
 
+    def extract_pages(self, pdf_bytes: bytes, *, password: str | None = None) -> tuple[str, ...]:
+        """Extract raw per-page text, preserving empty pages for page-number mapping."""
+        if not pdf_bytes:
+            raise PdfExtractionError("Uploaded PDF file is empty.")
+        try:
+            import pdfplumber
+        except ImportError as err:
+            raise PdfExtractionError("pdfplumber is required for PDF extraction.") from err
+        try:
+            with pdfplumber.open(io.BytesIO(pdf_bytes), password=password or "") as pdf:
+                return tuple(page.extract_text() or "" for page in pdf.pages)
+        except Exception as exc:
+            raise PdfExtractionError(
+                f"Unable to read PDF ({type(exc).__name__}); verify file or password."
+            ) from exc
+
     def extract_text(self, pdf_bytes: bytes, *, password: str | None = None) -> str:
         if not pdf_bytes:
             raise PdfExtractionError("Uploaded PDF file is empty.")

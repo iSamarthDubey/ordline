@@ -1,13 +1,24 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenCheck, KeyRound, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
+import {
+  BookOpenCheck,
+  CheckCircle2,
+  Database,
+  FileText,
+  Plus,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
   AlertBanner,
   Badge,
+  Box,
   Button,
   Card,
   CardHeader,
@@ -18,9 +29,9 @@ import {
   FormField,
   FormModal,
   Grid,
+  Heading,
   HStack,
   Input,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -31,28 +42,29 @@ import {
   Textarea,
 } from "@/design-system";
 import {
-  BYOK_PROVIDERS,
-  getProviderDefaultConfig,
-  readByokStore,
-  writeByokStore,
-  type ByokLlmConfig,
-  type ByokStoreState,
-} from "@/lib/api/byok";
-import {
-  fetchProviderModels,
+  createKnowledgeSource,
+  createKnowledgeVersion,
+  extractKnowledgeVersion,
   getKnowledgePackStatus,
-  ingestStatutoryMarkdown,
-  listMappingRules,
+  getLlmModels,
+  ingestKnowledgeVersion,
+  listKnowledgeSources,
+  listKnowledgeVersions,
   listTallyLedgers,
-  syncKnowledgePack,
+  registerAndIngestStatutoryMarkdown,
+  syncKnowledgePacks,
   syncTallyLedgers,
+  transitionKnowledgeVersionStatus,
   updateClient,
-  upsertMappingRule,
-  type MappingRuleResponse,
+  uploadKnowledgeDocument,
+  verifyKnowledgeVersion,
+  type KnowledgeVersionItem,
   type SyncedLedgerItem,
 } from "@/modules/workbench/api";
+import { ApiError } from "@/lib/api/typed-client";
 import { useClientWorkspace } from "@/modules/workbench/client-context";
 import { parseCsvObjects } from "@/modules/workbench/csv-parser";
+import { AppearanceSettings } from "@/ui/theme/appearance-settings";
 
 type ClientDraft = {
   clientId: number;
@@ -63,117 +75,81 @@ type ClientDraft = {
   tan: string;
 };
 
+const KNOWLEDGE_UPLOAD_ACCEPT =
+  ".pdf,.html,.htm,.txt,.md,.csv,.json,.xml,.docx,.odt,.rtf,.xlsx,.pptx";
+
+const CATEGORY_OPTIONS = [
+  { value: "legislation", label: workbenchCopy.kbCatLegislation },
+  { value: "rules_and_regulations", label: workbenchCopy.kbCatRules },
+  { value: "notification", label: workbenchCopy.kbCatNotification },
+  { value: "circular_and_instruction", label: workbenchCopy.kbCatCircular },
+  { value: "court_judgment", label: workbenchCopy.kbCatJudgment },
+  { value: "professional_standard", label: workbenchCopy.kbCatStandard },
+  { value: "government_publication", label: workbenchCopy.kbCatGovPub },
+  { value: "regulatory_publication", label: workbenchCopy.kbCatRegPub },
+  { value: "official_form_and_guidance", label: workbenchCopy.kbCatForms },
+];
+
+const JURISDICTION_OPTIONS = [
+  { value: "central", label: workbenchCopy.kbJurCentral },
+  { value: "state", label: workbenchCopy.kbJurState },
+  { value: "union_territory", label: workbenchCopy.kbJurUt },
+  { value: "international", label: workbenchCopy.kbJurIntl },
+];
+
+function versionStatusVariant(status: string) {
+  if (status === "ingested") return "success" as const;
+  if (status === "verified") return "info" as const;
+  if (status === "pending") return "warning" as const;
+  if (status === "rejected") return "danger" as const;
+  return "neutral" as const;
+}
+
+function extractionStatusVariant(status: string) {
+  if (status === "extracted") return "success" as const;
+  if (status === "failed") return "danger" as const;
+  return "neutral" as const;
+}
+
 export function SettingsView() {
   const { activeClient, activeClientId, refreshClients } = useClientWorkspace();
   const queryClient = useQueryClient();
 
   const [draft, setDraft] = useState<ClientDraft | null>(null);
+
+  // Quick markdown ingest state
   const [sourceName, setSourceName] = useState("");
   const [actName, setActName] = useState("");
+  const [quickOfficialUrl, setQuickOfficialUrl] = useState("");
+  const [quickEffectiveFrom, setQuickEffectiveFrom] = useState("");
+  const [quickVerifiedBy, setQuickVerifiedBy] = useState("");
   const [markdownText, setMarkdownText] = useState("");
+
+  // Shared knowledge source/version creation state
+  const [newSourceTitle, setNewSourceTitle] = useState("");
+  const [newSourceCategory, setNewSourceCategory] = useState("legislation");
+  const [newSourceJurisdiction, setNewSourceJurisdiction] = useState("central");
+  const [newSourceAuthority, setNewSourceAuthority] = useState("");
+  const [newSourceDesc, setNewSourceDesc] = useState("");
+
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [newVersionLabel, setNewVersionLabel] = useState("");
+  const [newVersionUrl, setNewVersionUrl] = useState("");
+  const [newVersionEffectiveFrom, setNewVersionEffectiveFrom] = useState("");
+  const [newVersionEffectiveTo, setNewVersionEffectiveTo] = useState("");
+
+  // Verify modal state
+  const [verifyingVersion, setVerifyingVersion] = useState<KnowledgeVersionItem | null>(null);
+  const [verifyEffectiveFrom, setVerifyEffectiveFrom] = useState("");
+  const [verifyEffectiveTo, setVerifyEffectiveTo] = useState("");
+  const [verifyReviewer, setVerifyReviewer] = useState("");
+  const [verifyNotes, setVerifyNotes] = useState("");
+
+  // Single Tally ledger state
   const [ledgerName, setLedgerName] = useState("");
   const [ledgerGroup, setLedgerGroup] = useState("");
   const [ledgerGstin, setLedgerGstin] = useState("");
   const [ledgerTds, setLedgerTds] = useState("");
-  const [ruleOpen, setRuleOpen] = useState(false);
-  const [matchToken, setMatchToken] = useState("");
-  const [ruleLedger, setRuleLedger] = useState("");
-  const [ruleVoucherType, setRuleVoucherType] = useState("Payment");
-  const [ruleGstTreatment, setRuleGstTreatment] = useState("None");
-  const [ruleTdsSection, setRuleTdsSection] = useState("None");
-  const [packReleaseUrl, setPackReleaseUrl] = useState("");
-  const [byokStore, setByokStore] = useState<ByokStoreState>(() => readByokStore());
-  const [selectedProviderId, setSelectedProviderId] = useState<string>(() => {
-    const initial = readByokStore();
-    return initial.activeProviderId || BYOK_PROVIDERS[0].id;
-  });
-  const [byokDraft, setByokDraft] = useState<ByokLlmConfig>(() => {
-    const initial = readByokStore();
-    const id = initial.activeProviderId || BYOK_PROVIDERS[0].id;
-    return initial.providers[id] ?? getProviderDefaultConfig(id);
-  });
-  const [showByokKey, setShowByokKey] = useState(false);
-  const [fetchedModels, setFetchedModels] = useState<string[]>([]);
-
-  const fetchModelsMutation = useMutation({
-    mutationFn: () => fetchProviderModels(byokDraft.baseUrl, byokDraft.apiKey),
-    onSuccess: (res) => {
-      setFetchedModels(res.models);
-      if (!byokDraft.model && res.models.length > 0) {
-        setByokDraft((prev) => ({ ...prev, model: res.models[0] }));
-      }
-      toast.success(`${workbenchCopy.byokConnectedStatus} (${res.models.length})`);
-    },
-    onError: (err) => {
-      setFetchedModels([]);
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    },
-  });
-
-  const handleSelectProvider = (providerId: string) => {
-    setSelectedProviderId(providerId);
-    setByokDraft(byokStore.providers[providerId] ?? getProviderDefaultConfig(providerId));
-    setFetchedModels([]);
-    fetchModelsMutation.reset();
-  };
-
-  const handleSaveByok = () => {
-    const cleaned: ByokLlmConfig = {
-      baseUrl: byokDraft.baseUrl.trim(),
-      model: byokDraft.model.trim(),
-      apiKey: byokDraft.apiKey.trim(),
-    };
-    const nextStore: ByokStoreState = {
-      activeProviderId: selectedProviderId,
-      providers: {
-        ...byokStore.providers,
-        [selectedProviderId]: cleaned,
-      },
-    };
-    writeByokStore(nextStore);
-    setByokStore(nextStore);
-    setByokDraft(cleaned);
-    toast.success(workbenchCopy.byokSavedToast);
-  };
-
-  const handleClearByok = () => {
-    const remaining = { ...byokStore.providers };
-    delete remaining[selectedProviderId];
-    const nextActive =
-      byokStore.activeProviderId === selectedProviderId ? "" : byokStore.activeProviderId;
-    const nextStore: ByokStoreState = { activeProviderId: nextActive, providers: remaining };
-    writeByokStore(nextStore);
-    setByokStore(nextStore);
-    setByokDraft(getProviderDefaultConfig(selectedProviderId));
-    setFetchedModels([]);
-    fetchModelsMutation.reset();
-    toast.success(workbenchCopy.byokClearedToast);
-  };
-
-  const activeProviderLabel =
-    BYOK_PROVIDERS.find((p) => p.id === byokStore.activeProviderId)?.label ??
-    byokStore.activeProviderId;
-  const activeProviderConfig = byokStore.activeProviderId
-    ? byokStore.providers[byokStore.activeProviderId]
-    : undefined;
-
-  const packStatusQuery = useQuery({
-    queryKey: ["knowledge-pack-status"],
-    queryFn: getKnowledgePackStatus,
-  });
-
-  const syncPackMutation = useMutation({
-    mutationFn: () => syncKnowledgePack(packReleaseUrl),
-    onSuccess: async (summary) => {
-      await queryClient.invalidateQueries({ queryKey: ["knowledge-pack-status"] });
-      toast.success(
-        `${workbenchCopy.packSyncedToast} (${summary.unique_processed} chunks, deactivated ${summary.deactivated})`,
-      );
-    },
-    onError: (err) => {
-      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
-    },
-  });
 
   const ledgersQuery = useQuery({
     queryKey: ["tally-ledgers", activeClientId],
@@ -181,39 +157,64 @@ export function SettingsView() {
     enabled: activeClientId !== null,
   });
 
-  const rulesQuery = useQuery({
-    queryKey: ["mapping-rules", activeClientId],
-    queryFn: () => listMappingRules(activeClientId!),
-    enabled: activeClientId !== null,
+  const sourcesQuery = useQuery({
+    queryKey: ["knowledge-sources"],
+    queryFn: listKnowledgeSources,
   });
 
-  const createRuleMutation = useMutation({
-    mutationFn: () =>
-      upsertMappingRule(activeClientId!, {
-        match_token: matchToken.trim(),
-        ledger_name: ruleLedger.trim(),
-        voucher_type: ruleVoucherType,
-        gst_treatment: ruleGstTreatment.trim() || "None",
-        tds_section: ruleTdsSection.trim() || "None",
-      }),
-    onSuccess: async () => {
-      setRuleOpen(false);
-      setMatchToken("");
-      setRuleLedger("");
-      await queryClient.invalidateQueries({ queryKey: ["mapping-rules", activeClientId] });
-      await queryClient.invalidateQueries({ queryKey: ["clients-summary"] });
-      toast.success(workbenchCopy.ruleSavedToast);
+  const versionsQuery = useQuery({
+    queryKey: ["knowledge-versions"],
+    queryFn: () => listKnowledgeVersions(),
+  });
+
+  const ragStatusQuery = useQuery({
+    queryKey: ["rag-pack-status"],
+    queryFn: getKnowledgePackStatus,
+    retry: false,
+  });
+
+  const llmModelsQuery = useQuery({
+    queryKey: ["llm-models-status"],
+    queryFn: getLlmModels,
+    retry: false,
+  });
+
+  const llmMode = llmModelsQuery.isPending
+    ? { label: workbenchCopy.ragStatusLlmChecking, variant: "neutral" as const }
+    : llmModelsQuery.isSuccess
+      ? { label: workbenchCopy.ragStatusLlmReady, variant: "success" as const }
+      : llmModelsQuery.error instanceof ApiError &&
+          llmModelsQuery.error.status === 422 &&
+          llmModelsQuery.error.message.includes("API key")
+        ? { label: workbenchCopy.ragStatusLlmEvidenceOnly, variant: "warning" as const }
+        : { label: workbenchCopy.ragStatusLlmUnavailable, variant: "danger" as const };
+
+  const sources = sourcesQuery.data ?? [];
+  const versions = versionsQuery.data ?? [];
+  const sourcesById = new Map(sources.map((s) => [s.id, s]));
+  const activeSourceId =
+    selectedSourceId || (sources.length > 0 ? String(sources[0]!.id) : "");
+
+  const invalidateKnowledge = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["knowledge-sources"] }),
+      queryClient.invalidateQueries({ queryKey: ["knowledge-versions"] }),
+    ]);
+  };
+
+  const syncPacksMutation = useMutation({
+    mutationFn: syncKnowledgePacks,
+    onSuccess: async (result) => {
+      toast.success(`Knowledge packs synced (${result.unique_processed} unique chunks).`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["rag-pack-status"] }),
+        invalidateKnowledge(),
+      ]);
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
     },
   });
-
-  const handleRuleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!matchToken.trim() || !ruleLedger.trim()) return;
-    createRuleMutation.mutate();
-  };
 
   const activeDraft: ClientDraft | null = activeClient
     ? draft?.clientId === activeClient.id
@@ -259,16 +260,140 @@ export function SettingsView() {
 
   const kbMutation = useMutation({
     mutationFn: () =>
-      ingestStatutoryMarkdown({
+      registerAndIngestStatutoryMarkdown({
         source_name: sourceName.trim(),
         act_name: actName.trim(),
         markdown_text: markdownText,
+        official_url: quickOfficialUrl.trim() || undefined,
+        effective_from: quickEffectiveFrom.trim() || undefined,
+        verified_by: quickVerifiedBy.trim() || undefined,
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setSourceName("");
       setActName("");
+      setQuickOfficialUrl("");
+      setQuickEffectiveFrom("");
+      setQuickVerifiedBy("");
       setMarkdownText("");
+      await invalidateKnowledge();
       toast.success(workbenchCopy.kbIngestedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const createSourceMutation = useMutation({
+    mutationFn: () =>
+      createKnowledgeSource({
+        title: newSourceTitle.trim(),
+        category: newSourceCategory,
+        jurisdiction: newSourceJurisdiction,
+        issuing_authority: newSourceAuthority.trim(),
+        description: newSourceDesc.trim() || null,
+      }),
+    onSuccess: async (created) => {
+      setNewSourceTitle("");
+      setNewSourceAuthority("");
+      setNewSourceDesc("");
+      setSelectedSourceId(String(created.id));
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbSourceCreatedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const createVersionMutation = useMutation({
+    mutationFn: () =>
+      createKnowledgeVersion({
+        source_id: Number(activeSourceId),
+        version_label: newVersionLabel.trim(),
+        official_url: newVersionUrl.trim(),
+        effective_from: newVersionEffectiveFrom.trim() || null,
+        effective_to: newVersionEffectiveTo.trim() || null,
+      }),
+    onSuccess: async () => {
+      setNewVersionLabel("");
+      setNewVersionUrl("");
+      setNewVersionEffectiveFrom("");
+      setNewVersionEffectiveTo("");
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionCreatedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const uploadVersionMutation = useMutation({
+    mutationFn: ({ versionId, file }: { versionId: number; file: File }) =>
+      uploadKnowledgeDocument(versionId, file),
+    onSuccess: async () => {
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionUploadedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const extractVersionMutation = useMutation({
+    mutationFn: (versionId: number) => extractKnowledgeVersion(versionId),
+    onSuccess: async () => {
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionExtractedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const verifyVersionMutation = useMutation({
+    mutationFn: () => {
+      if (!verifyingVersion) {
+        throw new Error(workbenchCopy.requestFailed);
+      }
+      return verifyKnowledgeVersion(verifyingVersion.id, {
+        effective_from: verifyEffectiveFrom.trim() || null,
+        effective_to: verifyEffectiveTo.trim() || null,
+        verified_by: verifyReviewer.trim() || null,
+        verification_notes: verifyNotes.trim() || null,
+      });
+    },
+    onSuccess: async () => {
+      setVerifyingVersion(null);
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionVerifiedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const ingestVersionMutation = useMutation({
+    mutationFn: (versionId: number) => ingestKnowledgeVersion(versionId),
+    onSuccess: async () => {
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionIngestedToast);
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
+    },
+  });
+
+  const transitionStatusMutation = useMutation({
+    mutationFn: ({
+      versionId,
+      status,
+    }: {
+      versionId: number;
+      status: "rejected" | "superseded";
+    }) => transitionKnowledgeVersionStatus(versionId, status),
+    onSuccess: async () => {
+      await invalidateKnowledge();
+      toast.success(workbenchCopy.kbVersionStatusToast);
     },
     onError: (err) => {
       toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed);
@@ -295,6 +420,26 @@ export function SettingsView() {
     kbMutation.mutate();
   };
 
+  const handleCreateSource = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!newSourceTitle.trim() || !newSourceAuthority.trim()) return;
+    createSourceMutation.mutate();
+  };
+
+  const handleCreateVersion = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!activeSourceId || !newVersionLabel.trim() || !newVersionUrl.trim()) return;
+    createVersionMutation.mutate();
+  };
+
+  const openVerifyModal = (row: KnowledgeVersionItem) => {
+    setVerifyingVersion(row);
+    setVerifyEffectiveFrom(row.effective_from ?? new Date().toISOString().slice(0, 10));
+    setVerifyEffectiveTo(row.effective_to ?? "");
+    setVerifyReviewer(row.verified_by ?? "");
+    setVerifyNotes(row.verification_notes ?? "");
+  };
+
   const syncLedgersMutation = useMutation({
     mutationFn: (ledgers: SyncedLedgerItem[]) =>
       syncTallyLedgers({ client_id: activeClientId!, ledgers }),
@@ -314,24 +459,8 @@ export function SettingsView() {
 
   const handleLedgersFile = async (file: File) => {
     const raw = await file.text();
-    const lower = file.name.toLowerCase();
     let parsed: SyncedLedgerItem[];
-    if (lower.endsWith(".xml")) {
-      const doc = new DOMParser().parseFromString(raw, "text/xml");
-      const nodes = Array.from(doc.getElementsByTagName("LEDGER"));
-      parsed = nodes.map((node) => {
-        const attrName = node.getAttribute("NAME")?.trim() ?? "";
-        const childName = node.getElementsByTagName("NAME")[0]?.textContent?.trim() ?? "";
-        const parentGroup = node.getElementsByTagName("PARENT")[0]?.textContent?.trim() || "Indirect Expenses";
-        const gstinText = node.getElementsByTagName("PARTYGSTIN")[0]?.textContent?.trim() || null;
-        return {
-          ledger_name: attrName || childName,
-          parent_group: parentGroup,
-          gstin: gstinText,
-          tds_section: null,
-        };
-      });
-    } else if (lower.endsWith(".json")) {
+    if (file.name.toLowerCase().endsWith(".json")) {
       const items = JSON.parse(raw) as SyncedLedgerItem[];
       parsed = Array.isArray(items) ? items : [];
     } else {
@@ -362,17 +491,33 @@ export function SettingsView() {
     ]);
   };
 
+  const sourceOptions = sources.map((source) => ({
+    value: String(source.id),
+    label: `${source.title} (${source.issuing_authority})`,
+  }));
+
   return (
     <Stack gap={5}>
-      <PageHeader title={workbenchCopy.appearanceTitle} subtitle={workbenchCopy.appearanceSubtitle} />
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerSettings}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.appearanceTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.appearanceSubtitle}</Text>
+          </Box>
+          <HStack gap={2} wrap>
+            <Badge variant="neutral" dot>{activeClient?.name ?? workbenchCopy.noClientSelected}</Badge>
+            <Badge variant="info">{workbenchCopy.localModeBadge}</Badge>
+          </HStack>
+        </Box>
+      </Box>
 
       <Tabs defaultValue="profile">
         <TabsList>
           <TabsTrigger value="profile">{workbenchCopy.settingsTabProfile}</TabsTrigger>
           <TabsTrigger value="ledgers">{workbenchCopy.settingsTabLedgers}</TabsTrigger>
-          <TabsTrigger value="rules">{workbenchCopy.settingsTabRules}</TabsTrigger>
           <TabsTrigger value="knowledge">{workbenchCopy.settingsTabKnowledge}</TabsTrigger>
-          <TabsTrigger value="ai">{workbenchCopy.settingsTabAi}</TabsTrigger>
+          <TabsTrigger value="appearance">{workbenchCopy.settingsTabAppearance}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile">
@@ -452,7 +597,7 @@ export function SettingsView() {
                   title={workbenchCopy.ledgersSectionTitle}
                   action={
                     <FileUploadTrigger
-                      accept=".xml,.csv,.json,text/xml,application/xml,text/csv,application/json"
+                      accept=".csv,.json,text/csv,application/json"
                       onFileSelect={(f) => {
                         void handleLedgersFile(f).catch((err) =>
                           toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
@@ -547,407 +692,489 @@ export function SettingsView() {
           )}
         </TabsContent>
 
-        <TabsContent value="rules">
-          {activeClientId === null ? (
-            <EmptyState
-              title={workbenchCopy.noDataTitle}
-              description={workbenchCopy.clientEmpty}
-            />
-          ) : (
-            <Stack gap={4}>
-              <Card>
-                <CardHeader
-                  title={workbenchCopy.rulesSectionTitle}
-                  action={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<Plus size={14} aria-hidden="true" />}
-                      onClick={() => setRuleOpen(true)}
-                    >
-                      {workbenchCopy.addRuleAction}
-                    </Button>
-                  }
-                />
-                <DataTable<MappingRuleResponse>
-                  columns={[
-                    {
-                      key: "token",
-                      label: workbenchCopy.colMatchToken,
-                      render: (row) => <CodeBadge>{row.match_token}</CodeBadge>,
-                    },
-                    {
-                      key: "ledger",
-                      label: workbenchCopy.colLedger,
-                      render: (row) => <Text variant="label">{row.ledger_name}</Text>,
-                    },
-                    {
-                      key: "type",
-                      label: workbenchCopy.colType,
-                      render: (row) => <Badge variant="neutral">{row.voucher_type}</Badge>,
-                    },
-                    {
-                      key: "gst",
-                      label: workbenchCopy.colGstTreatment,
-                      render: (row) => <Text variant="bodySm">{row.gst_treatment}</Text>,
-                    },
-                    {
-                      key: "tds",
-                      label: workbenchCopy.colTdsSection,
-                      render: (row) => <Text variant="bodySm">{row.tds_section}</Text>,
-                    },
-                    {
-                      key: "hits",
-                      label: workbenchCopy.colHits,
-                      align: "right",
-                      render: (row) => <Badge variant="info">{String(row.hit_count)}</Badge>,
-                    },
-                  ]}
-                  rows={rulesQuery.data ?? []}
-                  getRowKey={(row) => row.id}
-                  emptyTitle={workbenchCopy.rulesSectionTitle}
-                  emptyDescription={workbenchCopy.rulesEmpty}
-                />
-              </Card>
-
-              <FormModal
-                open={ruleOpen}
-                onClose={() => setRuleOpen(false)}
-                title={workbenchCopy.addRuleTitle}
-                submitLabel={workbenchCopy.addRuleAction}
-                loading={createRuleMutation.isPending}
-                onSubmit={handleRuleSubmit}
-              >
-                <Stack gap={3}>
-                  <FormField label={workbenchCopy.ruleMatchTokenLabel} required>
-                    <Input value={matchToken} onChange={(e) => setMatchToken(e.target.value)} />
-                  </FormField>
-                  {(ledgersQuery.data ?? []).length > 0 ? (
-                    <Select
-                      label={workbenchCopy.ruleLedgerLabel}
-                      value={ruleLedger}
-                      placeholder={workbenchCopy.bankLedgerPlaceholder}
-                      options={(ledgersQuery.data ?? []).map((l) => ({
-                        value: l.ledger_name,
-                        label: l.ledger_name,
-                      }))}
-                      onChange={(e) => setRuleLedger(e.target.value)}
-                    />
-                  ) : (
-                    <FormField label={workbenchCopy.ruleLedgerLabel} required>
-                      <Input value={ruleLedger} onChange={(e) => setRuleLedger(e.target.value)} />
-                    </FormField>
-                  )}
-                  <Select
-                    label={workbenchCopy.ruleVoucherTypeLabel}
-                    value={ruleVoucherType}
-                    options={[
-                      { value: "Payment", label: "Payment" },
-                      { value: "Receipt", label: "Receipt" },
-                      { value: "Purchase", label: "Purchase" },
-                      { value: "Journal", label: "Journal" },
-                    ]}
-                    onChange={(e) => setRuleVoucherType(e.target.value)}
-                  />
-                  <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-                    <FormField label={workbenchCopy.ruleGstTreatmentLabel}>
-                      <Input
-                        value={ruleGstTreatment}
-                        onChange={(e) => setRuleGstTreatment(e.target.value)}
-                      />
-                    </FormField>
-                    <FormField label={workbenchCopy.ruleTdsSectionLabel}>
-                      <Input
-                        value={ruleTdsSection}
-                        onChange={(e) => setRuleTdsSection(e.target.value)}
-                      />
-                    </FormField>
-                  </Grid>
-                </Stack>
-              </FormModal>
-            </Stack>
-          )}
-        </TabsContent>
-
         <TabsContent value="knowledge">
           <Stack gap={4}>
             <Card>
               <CardHeader
-                title={workbenchCopy.packSyncTitle}
-                subtitle={workbenchCopy.packSyncSubtitle}
+                title={workbenchCopy.ragStatusTitle}
+                subtitle={workbenchCopy.ragStatusSubtitle}
                 action={
-                  <HStack gap={2} wrap>
-                    {packStatusQuery.data ? (
-                      <>
-                        <Badge variant={packStatusQuery.data.active_chunks > 0 ? "success" : "warning"}>
-                          {`${packStatusQuery.data.active_chunks} ${workbenchCopy.packChunksLabel}`}
-                        </Badge>
-                        {packStatusQuery.data.pack_versions.length > 0 ? (
-                          packStatusQuery.data.pack_versions.map((ver) => (
-                            <CodeBadge key={ver}>{`v${ver}`}</CodeBadge>
-                          ))
-                        ) : (
-                          <Badge variant="neutral">{workbenchCopy.packSyncEmpty}</Badge>
-                        )}
-                      </>
-                    ) : null}
-                  </HStack>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<RefreshCw size={15} aria-hidden="true" />}
+                    loading={syncPacksMutation.isPending}
+                    onClick={() => syncPacksMutation.mutate()}
+                  >
+                    {workbenchCopy.ragStatusSyncAction}
+                  </Button>
                 }
               />
               <Stack gap={3}>
-                {syncPackMutation.error instanceof Error && (
-                  <AlertBanner variant="danger">{syncPackMutation.error.message}</AlertBanner>
+                {ragStatusQuery.error instanceof Error && (
+                  <AlertBanner variant="danger">{ragStatusQuery.error.message}</AlertBanner>
                 )}
-                <FormField label={workbenchCopy.packSyncUrlLabel}>
-                  <Input
-                    value={packReleaseUrl}
-                    placeholder={workbenchCopy.packSyncUrlPlaceholder}
-                    onChange={(e) => setPackReleaseUrl(e.target.value)}
-                  />
-                </FormField>
-                <HStack justify="between" align="center" wrap gap={3}>
-                  <Text variant="bodySm" tone="muted">
-                    {packStatusQuery.data
-                      ? packStatusQuery.data.auto_sync_enabled
-                        ? `${packStatusQuery.data.pack_repo} · ${workbenchCopy.packAutoSyncNote}`
-                        : packStatusQuery.data.pack_repo
-                      : ""}
-                  </Text>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    icon={<RefreshCw size={16} aria-hidden="true" />}
-                    loading={syncPackMutation.isPending}
-                    onClick={() => syncPackMutation.mutate()}
-                  >
-                    {workbenchCopy.packSyncAction}
-                  </Button>
+                <HStack gap={2} wrap>
+                  <Badge variant={llmMode.variant} dot>{llmMode.label}</Badge>
+                  {ragStatusQuery.data && (
+                    <Badge variant={ragStatusQuery.data.auto_sync_enabled ? "success" : "neutral"}>
+                      {ragStatusQuery.data.auto_sync_enabled
+                        ? workbenchCopy.ragStatusAutoSyncOn
+                        : workbenchCopy.ragStatusAutoSyncOff}
+                    </Badge>
+                  )}
+                  {ragStatusQuery.dataUpdatedAt > 0 && (
+                    <Text variant="caption" tone="muted">
+                      {`${workbenchCopy.ragStatusCheckedLabel}: ${new Date(ragStatusQuery.dataUpdatedAt).toLocaleTimeString()}`}
+                    </Text>
+                  )}
                 </HStack>
+                <Grid columns={{ base: 1, sm: 3 }} gap={3}>
+                  <Stack gap={1}>
+                    <Text variant="caption" tone="muted">{workbenchCopy.ragStatusChunksLabel}</Text>
+                    <Text variant="label" tone="primary">
+                      {ragStatusQuery.data ? String(ragStatusQuery.data.active_chunks) : "—"}
+                    </Text>
+                  </Stack>
+                  <Stack gap={1}>
+                    <Text variant="caption" tone="muted">{workbenchCopy.ragStatusVersionsLabel}</Text>
+                    <Text variant="label" tone="primary">
+                      {ragStatusQuery.data?.pack_versions?.length
+                        ? ragStatusQuery.data.pack_versions.join(", ")
+                        : "—"}
+                    </Text>
+                  </Stack>
+                  <Stack gap={1}>
+                    <Text variant="caption" tone="muted">{workbenchCopy.ragStatusRepoLabel}</Text>
+                    <Text variant="label" tone="primary">
+                      {ragStatusQuery.data?.pack_repo ?? "—"}
+                    </Text>
+                  </Stack>
+                </Grid>
+                {llmMode.label === workbenchCopy.ragStatusLlmEvidenceOnly && (
+                  <Text variant="caption" tone="muted">{workbenchCopy.ragStatusLlmHint}</Text>
+                )}
               </Stack>
             </Card>
 
             <Card>
-              <CardHeader title={workbenchCopy.settingsTabKnowledge} />
-            <form onSubmit={handleKbSubmit}>
-              <Stack gap={4}>
-                {kbMutation.error instanceof Error && (
-                  <AlertBanner variant="danger">{kbMutation.error.message}</AlertBanner>
-                )}
-                <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-                  <FormField label={workbenchCopy.kbSourceNameLabel} required>
-                    <Input
-                      value={sourceName}
-                      placeholder={workbenchCopy.kbSourceNamePlaceholder}
-                      onChange={(e) => setSourceName(e.target.value)}
+              <CardHeader
+                title={workbenchCopy.kbQuickIngestTitle}
+                subtitle={workbenchCopy.kbQuickIngestSubtitle}
+              />
+              <form onSubmit={handleKbSubmit}>
+                <Stack gap={4}>
+                  {kbMutation.error instanceof Error && (
+                    <AlertBanner variant="danger">{kbMutation.error.message}</AlertBanner>
+                  )}
+                  <Grid columns={{ base: 1, sm: 2 }} gap={3}>
+                    <FormField label={workbenchCopy.kbSourceNameLabel} required>
+                      <Input
+                        value={sourceName}
+                        placeholder={workbenchCopy.kbSourceNamePlaceholder}
+                        onChange={(e) => setSourceName(e.target.value)}
+                        required
+                      />
+                    </FormField>
+                    <FormField label={workbenchCopy.kbActNameLabel} required>
+                      <Input
+                        value={actName}
+                        placeholder={workbenchCopy.kbActNamePlaceholder}
+                        onChange={(e) => setActName(e.target.value)}
+                        required
+                      />
+                    </FormField>
+                  </Grid>
+                  <Grid columns={{ base: 1, sm: 3 }} gap={3}>
+                    <FormField label={workbenchCopy.kbOfficialUrlLabel}>
+                      <Input
+                        type="url"
+                        value={quickOfficialUrl}
+                        placeholder={workbenchCopy.kbOfficialUrlPlaceholder}
+                        onChange={(e) => setQuickOfficialUrl(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={workbenchCopy.kbEffectiveFromLabel}>
+                      <Input
+                        type="date"
+                        value={quickEffectiveFrom}
+                        onChange={(e) => setQuickEffectiveFrom(e.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={workbenchCopy.kbVerifiedByLabel}>
+                      <Input
+                        value={quickVerifiedBy}
+                        placeholder={workbenchCopy.kbVerifiedByPlaceholder}
+                        onChange={(e) => setQuickVerifiedBy(e.target.value)}
+                      />
+                    </FormField>
+                  </Grid>
+                  <FormField label={workbenchCopy.kbMarkdownLabel} required>
+                    <Textarea
+                      rows={6}
+                      value={markdownText}
+                      placeholder={workbenchCopy.kbMarkdownPlaceholder}
+                      onChange={(e) => setMarkdownText(e.target.value)}
                       required
                     />
                   </FormField>
-                  <FormField label={workbenchCopy.kbActNameLabel} required>
-                    <Input
-                      value={actName}
-                      placeholder={workbenchCopy.kbActNamePlaceholder}
-                      onChange={(e) => setActName(e.target.value)}
-                      required
-                    />
-                  </FormField>
-                </Grid>
-                <FormField label={workbenchCopy.kbMarkdownLabel} required>
-                  <Textarea
-                    rows={8}
-                    value={markdownText}
-                    placeholder={workbenchCopy.kbMarkdownPlaceholder}
-                    onChange={(e) => setMarkdownText(e.target.value)}
-                    required
-                  />
-                </FormField>
-                <HStack justify="between" align="center" wrap gap={3}>
-                  <FileUploadTrigger
-                    accept=".md,.txt,text/markdown,text/plain"
-                    onFileSelect={(f) => {
-                      void handleKbFile(f).catch((err) =>
-                        toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
-                      );
-                    }}
-                  >
-                    <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
-                      {workbenchCopy.kbUploadMdAction}
+                  <HStack justify="between" align="center" wrap gap={3}>
+                    <FileUploadTrigger
+                      accept=".md,.txt,text/markdown,text/plain"
+                      onFileSelect={(f) => {
+                        void handleKbFile(f).catch((err) =>
+                          toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
+                        );
+                      }}
+                    >
+                      <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
+                        {workbenchCopy.kbUploadMdAction}
+                      </Button>
+                    </FileUploadTrigger>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      icon={<BookOpenCheck size={16} aria-hidden="true" />}
+                      loading={kbMutation.isPending}
+                      disabled={!sourceName.trim() || !actName.trim() || !markdownText.trim()}
+                    >
+                      {workbenchCopy.kbIngestAction}
                     </Button>
-                  </FileUploadTrigger>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    icon={<BookOpenCheck size={16} aria-hidden="true" />}
-                    loading={kbMutation.isPending}
-                    disabled={!sourceName.trim() || !actName.trim() || !markdownText.trim()}
-                  >
-                    {workbenchCopy.kbIngestAction}
-                  </Button>
-                </HStack>
-              </Stack>
-            </form>
+                  </HStack>
+                </Stack>
+              </form>
             </Card>
+
+            <Card>
+              <CardHeader
+                title={workbenchCopy.kbRegistryTitle}
+                subtitle={workbenchCopy.kbRegistrySubtitle}
+              />
+              <Stack gap={5}>
+                <form onSubmit={handleCreateSource}>
+                  <Stack gap={3}>
+                    <Grid columns={{ base: 1, sm: 2, lg: 4 }} gap={3}>
+                      <FormField label={workbenchCopy.kbSourceTitleLabel} required>
+                        <Input
+                          value={newSourceTitle}
+                          placeholder={workbenchCopy.kbSourceTitlePlaceholder}
+                          onChange={(e) => setNewSourceTitle(e.target.value)}
+                          required
+                        />
+                      </FormField>
+                      <Select
+                        label={workbenchCopy.kbSourceCategoryLabel}
+                        value={newSourceCategory}
+                        options={CATEGORY_OPTIONS}
+                        onChange={(e) => setNewSourceCategory(e.target.value)}
+                      />
+                      <Select
+                        label={workbenchCopy.kbSourceJurisdictionLabel}
+                        value={newSourceJurisdiction}
+                        options={JURISDICTION_OPTIONS}
+                        onChange={(e) => setNewSourceJurisdiction(e.target.value)}
+                      />
+                      <FormField label={workbenchCopy.kbSourceAuthorityLabel} required>
+                        <Input
+                          value={newSourceAuthority}
+                          placeholder={workbenchCopy.kbSourceAuthorityPlaceholder}
+                          onChange={(e) => setNewSourceAuthority(e.target.value)}
+                          required
+                        />
+                      </FormField>
+                    </Grid>
+                    <HStack justify="between" align="end" wrap gap={3}>
+                      <FormField label={workbenchCopy.kbSourceDescLabel} className="flex-1 min-w-60">
+                        <Input
+                          value={newSourceDesc}
+                          placeholder={workbenchCopy.kbSourceDescPlaceholder}
+                          onChange={(e) => setNewSourceDesc(e.target.value)}
+                        />
+                      </FormField>
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Plus size={14} aria-hidden="true" />}
+                        loading={createSourceMutation.isPending}
+                        disabled={!newSourceTitle.trim() || !newSourceAuthority.trim()}
+                      >
+                        {workbenchCopy.kbCreateSourceAction}
+                      </Button>
+                    </HStack>
+                  </Stack>
+                </form>
+
+                {sources.length === 0 ? (
+                  <AlertBanner variant="info">{workbenchCopy.kbEmptySources}</AlertBanner>
+                ) : (
+                  <form onSubmit={handleCreateVersion}>
+                    <Stack gap={3}>
+                      <Grid columns={{ base: 1, sm: 2, lg: 5 }} gap={3}>
+                        <Select
+                          label={workbenchCopy.kbSelectSourceLabel}
+                          value={activeSourceId}
+                          options={sourceOptions}
+                          onChange={(e) => setSelectedSourceId(e.target.value)}
+                        />
+                        <FormField label={workbenchCopy.kbVersionLabel} required>
+                          <Input
+                            value={newVersionLabel}
+                            placeholder={workbenchCopy.kbVersionPlaceholder}
+                            onChange={(e) => setNewVersionLabel(e.target.value)}
+                            required
+                          />
+                        </FormField>
+                        <FormField label={workbenchCopy.kbOfficialUrlLabel} required>
+                          <Input
+                            type="url"
+                            value={newVersionUrl}
+                            placeholder={workbenchCopy.kbOfficialUrlPlaceholder}
+                            onChange={(e) => setNewVersionUrl(e.target.value)}
+                            required
+                          />
+                        </FormField>
+                        <FormField label={workbenchCopy.kbEffectiveFromLabel}>
+                          <Input
+                            type="date"
+                            value={newVersionEffectiveFrom}
+                            onChange={(e) => setNewVersionEffectiveFrom(e.target.value)}
+                          />
+                        </FormField>
+                        <FormField label={workbenchCopy.kbEffectiveToLabel}>
+                          <Input
+                            type="date"
+                            value={newVersionEffectiveTo}
+                            onChange={(e) => setNewVersionEffectiveTo(e.target.value)}
+                          />
+                        </FormField>
+                      </Grid>
+                      <HStack justify="between" align="center" wrap gap={3}>
+                        <Badge variant="neutral">
+                          {`${workbenchCopy.kbAllSourcesLabel}: ${sources.length}`}
+                        </Badge>
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="sm"
+                          icon={<Database size={14} aria-hidden="true" />}
+                          loading={createVersionMutation.isPending}
+                          disabled={!activeSourceId || !newVersionLabel.trim() || !newVersionUrl.trim()}
+                        >
+                          {workbenchCopy.kbCreateVersionAction}
+                        </Button>
+                      </HStack>
+                    </Stack>
+                  </form>
+                )}
+              </Stack>
+            </Card>
+
+            <DataTable
+              columns={[
+                {
+                  key: "version",
+                  label: workbenchCopy.kbColVersion,
+                  render: (row) => {
+                    const source = sourcesById.get(row.source_id);
+                    return (
+                      <Stack gap={1}>
+                        <Text variant="label">{source?.title ?? `#${row.source_id}`}</Text>
+                        <CodeBadge>{row.version_label}</CodeBadge>
+                      </Stack>
+                    );
+                  },
+                },
+                {
+                  key: "file",
+                  label: workbenchCopy.kbColFile,
+                  render: (row) => (
+                    <Stack gap={1}>
+                      <Text variant="bodySm">{row.original_filename ?? "-"}</Text>
+                      {row.file_sha256 && (
+                        <CodeBadge>{row.file_sha256.slice(0, 12)}</CodeBadge>
+                      )}
+                    </Stack>
+                  ),
+                },
+                {
+                  key: "extraction",
+                  label: workbenchCopy.kbColExtraction,
+                  render: (row) => (
+                    <Badge variant={extractionStatusVariant(row.extraction_status)}>
+                      {row.extraction_status}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: "effective",
+                  label: workbenchCopy.kbColEffective,
+                  render: (row) => (
+                    <Text variant="bodySm">
+                      {`${row.effective_from ?? "-"} -> ${row.effective_to ?? "-"}`}
+                    </Text>
+                  ),
+                },
+                {
+                  key: "status",
+                  label: workbenchCopy.colStatus,
+                  render: (row) => (
+                    <Stack gap={1}>
+                      <Badge variant={versionStatusVariant(row.status)}>{row.status}</Badge>
+                      {row.verified_by && (
+                        <Text variant="caption">{row.verified_by}</Text>
+                      )}
+                    </Stack>
+                  ),
+                },
+                {
+                  key: "actions",
+                  label: workbenchCopy.colActions,
+                  render: (row) => (
+                    <HStack gap={2} wrap>
+                      {row.status === "pending" && (
+                        <FileUploadTrigger
+                          accept={KNOWLEDGE_UPLOAD_ACCEPT}
+                          onFileSelect={(file) =>
+                            uploadVersionMutation.mutate({ versionId: row.id, file })
+                          }
+                        >
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            icon={<Upload size={12} aria-hidden="true" />}
+                            loading={uploadVersionMutation.isPending}
+                          >
+                            {workbenchCopy.kbUploadDocAction}
+                          </Button>
+                        </FileUploadTrigger>
+                      )}
+                      {row.status === "pending" && Boolean(row.storage_key) && (
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          icon={<FileText size={12} aria-hidden="true" />}
+                          loading={extractVersionMutation.isPending}
+                          onClick={() => extractVersionMutation.mutate(row.id)}
+                        >
+                          {workbenchCopy.kbExtractAction}
+                        </Button>
+                      )}
+                      {(row.status === "pending" || row.status === "verified") && (
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          icon={<ShieldCheck size={12} aria-hidden="true" />}
+                          onClick={() => openVerifyModal(row)}
+                        >
+                          {workbenchCopy.kbVerifyAction}
+                        </Button>
+                      )}
+                      {row.status === "verified" && row.extraction_status === "extracted" && (
+                        <Button
+                          size="xs"
+                          variant="primary"
+                          icon={<CheckCircle2 size={12} aria-hidden="true" />}
+                          loading={ingestVersionMutation.isPending}
+                          onClick={() => ingestVersionMutation.mutate(row.id)}
+                        >
+                          {workbenchCopy.kbIngestRagAction}
+                        </Button>
+                      )}
+                      {(row.status === "pending" || row.status === "verified") && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          loading={transitionStatusMutation.isPending}
+                          onClick={() =>
+                            transitionStatusMutation.mutate({
+                              versionId: row.id,
+                              status: "rejected",
+                            })
+                          }
+                        >
+                          {workbenchCopy.kbRejectAction}
+                        </Button>
+                      )}
+                      {row.status === "ingested" && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          loading={transitionStatusMutation.isPending}
+                          onClick={() =>
+                            transitionStatusMutation.mutate({
+                              versionId: row.id,
+                              status: "superseded",
+                            })
+                          }
+                        >
+                          {workbenchCopy.kbSupersedeAction}
+                        </Button>
+                      )}
+                    </HStack>
+                  ),
+                },
+              ]}
+              rows={versions}
+              getRowKey={(row) => row.id}
+              emptyTitle={workbenchCopy.kbRegistryTitle}
+              emptyDescription={workbenchCopy.kbEmptyVersions}
+            />
           </Stack>
         </TabsContent>
 
-        <TabsContent value="ai">
+        <TabsContent value="appearance">
           <Card>
-            <CardHeader
-              title={workbenchCopy.byokTitle}
-              subtitle={workbenchCopy.byokSubtitle}
-              action={
-                <Badge variant={byokStore.activeProviderId ? "success" : "neutral"}>
-                  {byokStore.activeProviderId
-                    ? `${workbenchCopy.byokActiveBadge}: ${activeProviderLabel}${activeProviderConfig?.model ? ` · ${activeProviderConfig.model}` : ""}`
-                    : workbenchCopy.byokServerDefaultBadge}
-                </Badge>
-              }
-            />
-            <Stack gap={4}>
-              <Stack gap={2}>
-                <Text variant="label">{workbenchCopy.byokPresetLabel}</Text>
-                <HStack gap={2} wrap>
-                  {BYOK_PROVIDERS.map((provider) => {
-                    const isSelected = selectedProviderId === provider.id;
-                    const isActive = byokStore.activeProviderId === provider.id;
-                    const hasSaved = Boolean(
-                      byokStore.providers[provider.id]?.apiKey ||
-                        byokStore.providers[provider.id]?.model,
-                    );
-                    return (
-                      <Button
-                        key={provider.id}
-                        type="button"
-                        size="sm"
-                        variant={isSelected ? "primary" : "secondary"}
-                        onClick={() => handleSelectProvider(provider.id)}
-                      >
-                        {provider.label}
-                        {isActive
-                          ? ` (${workbenchCopy.byokActiveBadge})`
-                          : hasSaved
-                            ? ` (${workbenchCopy.byokSavedDotLabel})`
-                            : ""}
-                      </Button>
-                    );
-                  })}
-                </HStack>
-              </Stack>
-
-              {fetchModelsMutation.error instanceof Error && (
-                <AlertBanner variant="danger">{fetchModelsMutation.error.message}</AlertBanner>
-              )}
-
-              <Grid columns={{ base: 1, sm: 2 }} gap={3}>
-                <FormField label={workbenchCopy.byokBaseUrlLabel} required>
-                  <Input
-                    name="byok-base-url"
-                    autoComplete="off"
-                    data-lpignore="true"
-                    value={byokDraft.baseUrl}
-                    placeholder={workbenchCopy.byokBaseUrlPlaceholder}
-                    onChange={(e) =>
-                      setByokDraft((prev) => ({ ...prev, baseUrl: e.target.value }))
-                    }
-                  />
-                </FormField>
-
-                <FormField label={workbenchCopy.byokApiKeyLabel}>
-                  <HStack gap={2} align="center">
-                    <Input
-                      className="min-w-0 flex-1"
-                      type={showByokKey ? "text" : "password"}
-                      name="byok-provider-secret"
-                      autoComplete="new-password"
-                      data-lpignore="true"
-                      data-1p-ignore="true"
-                      value={byokDraft.apiKey}
-                      placeholder={workbenchCopy.byokApiKeyPlaceholder}
-                      onChange={(e) =>
-                        setByokDraft((prev) => ({ ...prev, apiKey: e.target.value }))
-                      }
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="shrink-0 whitespace-nowrap"
-                      onClick={() => setShowByokKey((prev) => !prev)}
-                    >
-                      {showByokKey ? workbenchCopy.byokHideKeyLabel : workbenchCopy.byokShowKeyLabel}
-                    </Button>
-                  </HStack>
-                </FormField>
-              </Grid>
-
-              <FormField label={workbenchCopy.byokModelLabel}>
-                <HStack gap={2} align="center" wrap>
-                  {fetchedModels.length > 0 ? (
-                    <Select
-                      className="min-w-60 flex-1"
-                      value={byokDraft.model}
-                      placeholder={workbenchCopy.byokModelPlaceholder}
-                      options={
-                        byokDraft.model && !fetchedModels.includes(byokDraft.model)
-                          ? [
-                              { value: byokDraft.model, label: byokDraft.model },
-                              ...fetchedModels.map((m) => ({ value: m, label: m })),
-                            ]
-                          : fetchedModels.map((m) => ({ value: m, label: m }))
-                      }
-                      onChange={(e) =>
-                        setByokDraft((prev) => ({ ...prev, model: e.target.value }))
-                      }
-                    />
-                  ) : (
-                    <Input
-                      className="min-w-60 flex-1"
-                      name="byok-model-id"
-                      autoComplete="off"
-                      data-lpignore="true"
-                      value={byokDraft.model}
-                      placeholder={workbenchCopy.byokModelPlaceholder}
-                      onChange={(e) =>
-                        setByokDraft((prev) => ({ ...prev, model: e.target.value }))
-                      }
-                    />
-                  )}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="shrink-0 whitespace-nowrap"
-                    icon={<RefreshCw size={15} aria-hidden="true" />}
-                    loading={fetchModelsMutation.isPending}
-                    disabled={!byokDraft.baseUrl.trim()}
-                    onClick={() => fetchModelsMutation.mutate()}
-                  >
-                    {workbenchCopy.byokFetchModelsAction}
-                  </Button>
-                </HStack>
-              </FormField>
-
-              <HStack justify="end" gap={2}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon={<Trash2 size={15} aria-hidden="true" />}
-                  onClick={handleClearByok}
-                >
-                  {workbenchCopy.byokClearAction}
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  icon={<KeyRound size={15} aria-hidden="true" />}
-                  disabled={!byokDraft.baseUrl.trim()}
-                  onClick={handleSaveByok}
-                >
-                  {workbenchCopy.byokSaveAction}
-                </Button>
-              </HStack>
-            </Stack>
+            <AppearanceSettings />
           </Card>
         </TabsContent>
       </Tabs>
+
+      <FormModal
+        open={verifyingVersion !== null}
+        onClose={() => setVerifyingVersion(null)}
+        title={workbenchCopy.kbVerifyModalTitle}
+        description={verifyingVersion?.version_label}
+        onSubmit={(e) => {
+          e.preventDefault();
+          verifyVersionMutation.mutate();
+        }}
+        submitLabel={workbenchCopy.kbVerifyAction}
+        cancelLabel={workbenchCopy.cancelAction}
+        loading={verifyVersionMutation.isPending}
+      >
+        <Grid columns={{ base: 1, sm: 2 }} gap={3}>
+          <FormField label={workbenchCopy.kbEffectiveFromLabel} required>
+            <Input
+              type="date"
+              value={verifyEffectiveFrom}
+              onChange={(e) => setVerifyEffectiveFrom(e.target.value)}
+              required
+            />
+          </FormField>
+          <FormField label={workbenchCopy.kbEffectiveToLabel}>
+            <Input
+              type="date"
+              value={verifyEffectiveTo}
+              onChange={(e) => setVerifyEffectiveTo(e.target.value)}
+            />
+          </FormField>
+        </Grid>
+        <FormField label={workbenchCopy.kbVerifiedByLabel}>
+          <Input
+            value={verifyReviewer}
+            placeholder={workbenchCopy.kbVerifiedByPlaceholder}
+            onChange={(e) => setVerifyReviewer(e.target.value)}
+          />
+        </FormField>
+        <FormField label={workbenchCopy.kbVerificationNotesLabel}>
+          <Textarea
+            rows={3}
+            value={verifyNotes}
+            onChange={(e) => setVerifyNotes(e.target.value)}
+          />
+        </FormField>
+      </FormModal>
     </Stack>
   );
 }

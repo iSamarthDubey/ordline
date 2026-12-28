@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Download, Play, Sparkles, Upload } from "lucide-react";
+import { Download, Play, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
   AlertBanner,
   Badge,
+  Box,
   Button,
   Card,
   CodeBadge,
@@ -18,10 +19,10 @@ import {
   FileUploadTrigger,
   FormField,
   Grid,
+  Heading,
   HStack,
   Input,
   MetricStrip,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -63,14 +64,13 @@ function parseInvoiceRows(raw: string, isJson: boolean, gstin: string, period: s
 }
 
 export function GstView() {
-  const { activeClientId, activeClient, period, setPeriod, openCopilot } = useClientWorkspace();
+  const { activeClientId, activeClient, period, setPeriod } = useClientWorkspace();
   const [gstinOverride, setGstinOverride] = useState<{ clientId: number | null; value: string } | null>(null);
   const [bucketFilter, setBucketFilter] = useState("");
   const [purchaseRecords, setPurchaseRecords] = useState<GSTInvoiceRecord[]>([]);
   const [gstr2bRecords, setGstr2bRecords] = useState<GSTInvoiceRecord[]>([]);
   const [purchaseLabel, setPurchaseLabel] = useState("");
   const [gstr2bLabel, setGstr2bLabel] = useState("");
-  const [showAdHocFiles, setShowAdHocFiles] = useState(false);
   const [report, setReport] = useState<GSTReconciliationReport | null>(null);
 
   const [outwardSupplies, setOutwardSupplies] = useState<OutwardSupplyRecord[]>([]);
@@ -199,7 +199,19 @@ export function GstView() {
 
   return (
     <Stack gap={5}>
-      <PageHeader title={workbenchCopy.gstr2bTitle} subtitle={workbenchCopy.gstr2bSubtitle} />
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerGst}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.gstr2bTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.gstr2bSubtitle}</Text>
+          </Box>
+          <HStack gap={2} wrap>
+            <Badge variant="neutral" dot>{activeClient?.name ?? workbenchCopy.noClientSelected}</Badge>
+            <Badge variant="info">{`Period ${period}`}</Badge>
+          </HStack>
+        </Box>
+      </Box>
 
       {!activeClient?.gstin && (
         <AlertBanner variant="warning">{workbenchCopy.missingClientGstin}</AlertBanner>
@@ -231,95 +243,76 @@ export function GstView() {
           <Stack gap={4}>
             <Card>
               <Stack gap={4}>
-                <HStack justify="between" gap={2} wrap>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowAdHocFiles((prev) => !prev)}
+                <HStack gap={3} wrap align="center">
+                  <FileUploadTrigger
+                    accept=".csv,.json,text/csv,application/json"
+                    onFileSelect={(f) => {
+                      void handlePurchaseFile(f).catch((err) =>
+                        toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
+                      );
+                    }}
                   >
-                    {showAdHocFiles
-                      ? workbenchCopy.gstHideAdHocFilesAction
-                      : workbenchCopy.gstShowAdHocFilesAction}
+                    <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
+                      {workbenchCopy.uploadPurchaseCsvAction}
+                    </Button>
+                  </FileUploadTrigger>
+                  <FileUploadTrigger
+                    accept=".json,application/json"
+                    onFileSelect={(f) => {
+                      void handleGstr2bFile(f).catch((err) =>
+                        toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
+                      );
+                    }}
+                  >
+                    <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
+                      {workbenchCopy.uploadGstr2bFileAction}
+                    </Button>
+                  </FileUploadTrigger>
+                  <Text variant="bodySm" tone="muted">
+                    {purchaseLabel || gstr2bLabel
+                      ? `${purchaseLabel || "-"} / ${gstr2bLabel || "-"}`
+                      : workbenchCopy.noFileSelected}
+                  </Text>
+                </HStack>
+
+                <HStack justify="end" gap={2} wrap>
+                  <Button
+                    variant="secondary"
+                    icon={<Download size={16} aria-hidden="true" />}
+                    disabled={!gstin}
+                    onClick={() => void handleDownloadStoredExcel()}
+                  >
+                    {workbenchCopy.downloadStoredExcelLabel}
                   </Button>
-                  <HStack gap={2} wrap>
+                  {(purchaseRecords.length > 0 || gstr2bRecords.length > 0) && (
                     <Button
                       variant="secondary"
                       icon={<Download size={16} aria-hidden="true" />}
                       disabled={!gstin}
-                      onClick={() => void handleDownloadStoredExcel()}
+                      onClick={() => void handleDownloadUploadedExcel()}
                     >
-                      {workbenchCopy.downloadStoredExcelLabel}
+                      {workbenchCopy.downloadExcelLabel}
                     </Button>
-                    <Button
-                      variant="primary"
-                      icon={<Play size={16} aria-hidden="true" />}
-                      loading={vaultReconMutation.isPending}
-                      disabled={!gstin}
-                      onClick={() => vaultReconMutation.mutate()}
-                    >
-                      {workbenchCopy.runStoredGstr2bAction}
-                    </Button>
-                  </HStack>
+                  )}
+                  <Button
+                    variant="secondary"
+                    icon={<Play size={16} aria-hidden="true" />}
+                    loading={fileReconMutation.isPending}
+                    disabled={!gstin || (purchaseRecords.length === 0 && gstr2bRecords.length === 0)}
+                    onClick={() => fileReconMutation.mutate()}
+                  >
+                    {workbenchCopy.runUploadedGstr2bAction}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={<Play size={16} aria-hidden="true" />}
+                    loading={vaultReconMutation.isPending}
+                    disabled={!gstin}
+                    onClick={() => vaultReconMutation.mutate()}
+                  >
+                    {workbenchCopy.runStoredGstr2bAction}
+                  </Button>
                 </HStack>
-
-                {showAdHocFiles && (
-                  <Stack gap={3}>
-                    <HStack gap={3} wrap align="center">
-                      <FileUploadTrigger
-                        accept=".csv,.json,text/csv,application/json"
-                        onFileSelect={(f) => {
-                          void handlePurchaseFile(f).catch((err) =>
-                            toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
-                          );
-                        }}
-                      >
-                        <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
-                          {workbenchCopy.uploadPurchaseCsvAction}
-                        </Button>
-                      </FileUploadTrigger>
-                      <FileUploadTrigger
-                        accept=".json,application/json"
-                        onFileSelect={(f) => {
-                          void handleGstr2bFile(f).catch((err) =>
-                            toast.error(err instanceof Error ? err.message : workbenchCopy.requestFailed),
-                          );
-                        }}
-                      >
-                        <Button variant="secondary" icon={<Upload size={16} aria-hidden="true" />}>
-                          {workbenchCopy.uploadGstr2bFileAction}
-                        </Button>
-                      </FileUploadTrigger>
-                      <Text variant="bodySm" tone="muted">
-                        {purchaseLabel || gstr2bLabel
-                          ? `${purchaseLabel || "-"} / ${gstr2bLabel || "-"}`
-                          : workbenchCopy.noFileSelected}
-                      </Text>
-                    </HStack>
-
-                    <HStack justify="end" gap={2} wrap>
-                      {(purchaseRecords.length > 0 || gstr2bRecords.length > 0) && (
-                        <Button
-                          variant="secondary"
-                          icon={<Download size={16} aria-hidden="true" />}
-                          disabled={!gstin}
-                          onClick={() => void handleDownloadUploadedExcel()}
-                        >
-                          {workbenchCopy.downloadExcelLabel}
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        icon={<Play size={16} aria-hidden="true" />}
-                        loading={fileReconMutation.isPending}
-                        disabled={!gstin || (purchaseRecords.length === 0 && gstr2bRecords.length === 0)}
-                        onClick={() => fileReconMutation.mutate()}
-                      >
-                        {workbenchCopy.runUploadedGstr2bAction}
-                      </Button>
-                    </HStack>
-                  </Stack>
-                )}
               </Stack>
             </Card>
 
@@ -339,6 +332,26 @@ export function GstView() {
                     { label: workbenchCopy.gstMismatchLabel, value: report.mismatch_count, tone: "danger" },
                     { label: workbenchCopy.gstMissing2bLabel, value: report.missing_in_2b_count, tone: "warning" },
                     { label: workbenchCopy.gstMissingBooksLabel, value: report.missing_in_books_count, tone: "neutral" },
+                  ]}
+                />
+                <MetricStrip
+                  label={workbenchCopy.gstMetricUnreconciledDelta}
+                  metrics={[
+                    {
+                      label: workbenchCopy.gstMetricBooksItc,
+                      value: formatAmount(report.total_books_tax),
+                      tone: "neutral",
+                    },
+                    {
+                      label: workbenchCopy.gstMetric2bItc,
+                      value: formatAmount(report.total_statement_tax),
+                      tone: "brand",
+                    },
+                    {
+                      label: workbenchCopy.gstMetricUnreconciledDelta,
+                      value: formatAmount(report.sum_absolute_tax_deltas),
+                      tone: Number(report.sum_absolute_tax_deltas) > 0 ? "danger" : "success",
+                    },
                   ]}
                 />
                 <HStack justify="end">
@@ -372,8 +385,38 @@ export function GstView() {
                       key: "status",
                       label: workbenchCopy.colBucket,
                       render: (f) => (
-                        <Badge variant={f.status === "matched" ? "success" : "danger"}>
+                        <Badge
+                          variant={
+                            f.status === "matched"
+                              ? "success"
+                              : f.status === "missing_in_2b"
+                                ? "warning"
+                                : "danger"
+                          }
+                        >
                           {f.status}
+                        </Badge>
+                      ),
+                    },
+                    {
+                      key: "books_tax",
+                      label: workbenchCopy.colBooksTax,
+                      align: "right",
+                      render: (f) => <Text variant="bodySm">{formatAmount(f.books_tax)}</Text>,
+                    },
+                    {
+                      key: "gstr2b_tax",
+                      label: workbenchCopy.col2bTax,
+                      align: "right",
+                      render: (f) => <Text variant="bodySm">{formatAmount(f.gstr2b_tax)}</Text>,
+                    },
+                    {
+                      key: "delta",
+                      label: workbenchCopy.colDelta,
+                      align: "right",
+                      render: (f) => (
+                        <Badge variant={Number(f.tax_delta) === 0 ? "neutral" : "warning"}>
+                          {formatAmount(f.tax_delta)}
                         </Badge>
                       ),
                     },
@@ -381,26 +424,6 @@ export function GstView() {
                       key: "detail",
                       label: workbenchCopy.colDetail,
                       render: (f) => <Text variant="bodySm">{f.detail}</Text>,
-                    },
-                    {
-                      key: "actions",
-                      label: workbenchCopy.colActions,
-                      align: "right",
-                      render: (f) =>
-                        f.status !== "matched" ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<Sparkles size={14} aria-hidden="true" />}
-                            onClick={() =>
-                              openCopilot(
-                                `Explain GSTR-2B reconciliation status "${f.status}" for invoice ${f.invoice_number} (Supplier GSTIN: ${f.supplier_gstin}): ${f.detail}. What ITC action is required under CGST Sec 16(2)(aa) / Rule 36(4)?`,
-                              )
-                            }
-                          >
-                            {workbenchCopy.askAiExplainAction}
-                          </Button>
-                        ) : null,
                     },
                   ]}
                   rows={
@@ -500,11 +523,65 @@ export function GstView() {
                   ]}
                 />
                 <Card>
-                  <DetailGrid>
-                    <DetailField label={workbenchCopy.gstinLabel} value={gstr3bSummary.gstin} />
-                    <DetailField label={workbenchCopy.periodLabel} value={gstr3bSummary.return_period} />
-                    <DetailField label={workbenchCopy.gstr3bNetCash} value={gstr3bSummary.total_net_cash_payable} />
-                  </DetailGrid>
+                  <Stack gap={3}>
+                    <DetailGrid columns={3}>
+                      <DetailField label={workbenchCopy.gstinLabel} value={gstr3bSummary.gstin} />
+                      <DetailField label={workbenchCopy.periodLabel} value={gstr3bSummary.return_period} />
+                      <DetailField
+                        label={workbenchCopy.gstr3bNetCash}
+                        value={formatAmount(gstr3bSummary.total_net_cash_payable)}
+                      />
+                    </DetailGrid>
+                    <Text variant="label">{workbenchCopy.gstr3bMatrixTitle}</Text>
+                    <DataTable
+                      columns={[
+                        {
+                          key: "head",
+                          label: workbenchCopy.colTaxHead,
+                          render: (r) => <Badge variant="neutral">{r.head}</Badge>,
+                        },
+                        {
+                          key: "outward",
+                          label: workbenchCopy.colOutwardTax,
+                          align: "right",
+                          render: (r) => <Text variant="bodySm">{formatAmount(r.outward)}</Text>,
+                        },
+                        {
+                          key: "itc",
+                          label: workbenchCopy.colEligibleItc,
+                          align: "right",
+                          render: (r) => <Text variant="bodySm">{formatAmount(r.itc)}</Text>,
+                        },
+                        {
+                          key: "cash",
+                          label: workbenchCopy.colNetCashPayable,
+                          align: "right",
+                          render: (r) => <Text variant="label">{formatAmount(r.netCash)}</Text>,
+                        },
+                      ]}
+                      rows={[
+                        {
+                          head: "IGST",
+                          outward: gstr3bSummary.outward_igst,
+                          itc: gstr3bSummary.eligible_itc_igst,
+                          netCash: gstr3bSummary.net_cash_igst,
+                        },
+                        {
+                          head: "CGST",
+                          outward: gstr3bSummary.outward_cgst,
+                          itc: gstr3bSummary.eligible_itc_cgst,
+                          netCash: gstr3bSummary.net_cash_cgst,
+                        },
+                        {
+                          head: "SGST",
+                          outward: gstr3bSummary.outward_sgst,
+                          itc: gstr3bSummary.eligible_itc_sgst,
+                          netCash: gstr3bSummary.net_cash_sgst,
+                        },
+                      ]}
+                      getRowKey={(r) => r.head}
+                    />
+                  </Stack>
                 </Card>
               </Stack>
             )}

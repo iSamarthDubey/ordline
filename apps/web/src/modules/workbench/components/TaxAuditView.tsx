@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { Download, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { Download, ShieldCheck, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { workbenchCopy } from "@/config/workbench-copy";
 import {
   AlertBanner,
   Badge,
+  Box,
   Button,
   Card,
   CodeBadge,
@@ -18,10 +19,10 @@ import {
   FileUploadTrigger,
   FormField,
   Grid,
+  Heading,
   HStack,
   Input,
   MetricStrip,
-  PageHeader,
   Select,
   Stack,
   Tabs,
@@ -56,7 +57,7 @@ function nextAyFromFy(fy: string): string {
 }
 
 export function TaxAuditView() {
-  const { activeClientId, activeClient, financialYear: globalFy, openCopilot } = useClientWorkspace();
+  const { activeClientId, activeClient, financialYear: globalFy } = useClientWorkspace();
   const [fyOverride, setFyOverride] = useState<string | null>(null);
   const fy = fyOverride ?? globalFy;
   const [labelOverride, setLabelOverride] = useState<{ clientId: number | null; value: string } | null>(null);
@@ -71,6 +72,7 @@ export function TaxAuditView() {
   const [employerTanOverride, setEmployerTanOverride] = useState<{ clientId: number | null; value: string } | null>(null);
   const [employeeName, setEmployeeName] = useState("");
   const [employeePanMasked, setEmployeePanMasked] = useState("");
+  const [subjectPan, setSubjectPan] = useState("");
   const [grossSalary, setGrossSalary] = useState("");
   const [standardDeduction, setStandardDeduction] = useState("75000.00");
   const [chapterVia, setChapterVia] = useState("0.00");
@@ -91,6 +93,7 @@ export function TaxAuditView() {
     employer_name: employerName.trim(),
     employer_tan: employerTan.trim(),
     employee_pan_masked: employeePanMasked.trim(),
+    ...(subjectPan.trim() ? { subject_pan: subjectPan.trim().toUpperCase() } : {}),
     gross_salary: grossSalary.trim() || "0.00",
     standard_deduction: standardDeduction.trim() || "0.00",
     chapter_via_deductions: chapterVia.trim() || "0.00",
@@ -229,7 +232,19 @@ export function TaxAuditView() {
 
   return (
     <Stack gap={5}>
-      <PageHeader title={workbenchCopy.taxAuditTitle} subtitle={workbenchCopy.taxAuditSubtitle} />
+      <Box className="ca-hero">
+        <Box className="ca-hero-inner">
+          <Box>
+            <Text className="ca-page-kicker">{workbenchCopy.heroKickerTaxAudit}</Text>
+            <Heading level={1} className="ca-hero-title">{workbenchCopy.taxAuditTitle}</Heading>
+            <Text className="ca-hero-subtitle">{workbenchCopy.taxAuditSubtitle}</Text>
+          </Box>
+          <HStack gap={2} wrap>
+            <Badge variant="neutral" dot>{activeClient?.name ?? workbenchCopy.noClientSelected}</Badge>
+            <Badge variant="info">{`FY ${fy}`}</Badge>
+          </HStack>
+        </Box>
+      </Box>
 
       {activeError instanceof Error && (
         <AlertBanner variant="danger">{activeError.message}</AlertBanner>
@@ -341,28 +356,15 @@ export function TaxAuditView() {
                       render: (flag) => <Text variant="label">{flag.vendor_name}</Text>,
                     },
                     {
+                      key: "amount",
+                      label: workbenchCopy.colFlaggedAmount,
+                      align: "right",
+                      render: (flag) => <Text variant="label">{formatAmount(flag.flagged_amount)}</Text>,
+                    },
+                    {
                       key: "reason",
                       label: workbenchCopy.colDetail,
                       render: (flag) => <Text variant="bodySm">{flag.reason}</Text>,
-                    },
-                    {
-                      key: "actions",
-                      label: workbenchCopy.colActions,
-                      align: "right",
-                      render: (flag) => (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<Sparkles size={14} aria-hidden="true" />}
-                          onClick={() =>
-                            openCopilot(
-                              `Explain Form 3CD ${flag.clause} disallowance for ${flag.vendor_name} (Ref: ${flag.voucher_ref}): "${flag.reason}". What statutory exception or accounting adjustment applies?`,
-                            )
-                          }
-                        >
-                          {workbenchCopy.askAiExplainAction}
-                        </Button>
-                      ),
                     },
                   ]}
                   rows={auditReport.flags}
@@ -409,11 +411,15 @@ export function TaxAuditView() {
 
             {aisResult && (
               <Card>
-                <DetailGrid>
+                <DetailGrid columns={4}>
                   <DetailField label={workbenchCopy.fyLabel} value={aisResult.financial_year} />
                   <DetailField label={workbenchCopy.clientPanLabel} value={aisResult.taxpayer_pan_masked} />
-                  <DetailField label={workbenchCopy.aisSalaryLabel} value={String(aisResult.salary_reported ?? "0.00")} />
-                  <DetailField label={workbenchCopy.aisInterestLabel} value={String(aisResult.savings_interest ?? "0.00")} />
+                  <DetailField label={workbenchCopy.aisSalaryLabel} value={formatAmount(aisResult.salary_reported)} />
+                  <DetailField label={workbenchCopy.aisSalaryTdsLabel} value={formatAmount(aisResult.salary_tds_reported)} />
+                  <DetailField label={workbenchCopy.aisInterestLabel} value={formatAmount(aisResult.savings_interest)} />
+                  <DetailField label={workbenchCopy.aisFdInterestLabel} value={formatAmount(aisResult.fd_interest)} />
+                  <DetailField label={workbenchCopy.aisInterestTdsLabel} value={formatAmount(aisResult.interest_tds_reported)} />
+                  <DetailField label={workbenchCopy.aisDividendLabel} value={formatAmount(aisResult.dividend_income)} />
                 </DetailGrid>
               </Card>
             )}
@@ -434,6 +440,13 @@ export function TaxAuditView() {
                   </FormField>
                   <FormField label={workbenchCopy.employeePanLabel}>
                     <Input value={employeePanMasked} onChange={(e) => setEmployeePanMasked(e.target.value.toUpperCase())} />
+                  </FormField>
+                  <FormField label={workbenchCopy.subjectPanOptionalLabel}>
+                    <Input
+                      type="password"
+                      value={subjectPan}
+                      onChange={(e) => setSubjectPan(e.target.value.toUpperCase())}
+                    />
                   </FormField>
                   <FormField label={workbenchCopy.grossSalaryLabel}>
                     <Input value={grossSalary} onChange={(e) => setGrossSalary(e.target.value)} />
@@ -519,6 +532,40 @@ export function TaxAuditView() {
                       render: (f) => <Text variant="label">{f.label}</Text>,
                     },
                     {
+                      key: "source_a",
+                      label: workbenchCopy.colSourceA,
+                      align: "right",
+                      render: (f) => (
+                        <Text variant="bodySm">
+                          {f.source_a_amount !== null && f.source_a_amount !== undefined
+                            ? `${f.source_a_name}: ${formatAmount(f.source_a_amount)}`
+                            : "-"}
+                        </Text>
+                      ),
+                    },
+                    {
+                      key: "source_b",
+                      label: workbenchCopy.colSourceB,
+                      align: "right",
+                      render: (f) => (
+                        <Text variant="bodySm">
+                          {f.source_b_amount !== null && f.source_b_amount !== undefined
+                            ? `${f.source_b_name}: ${formatAmount(f.source_b_amount)}`
+                            : "-"}
+                        </Text>
+                      ),
+                    },
+                    {
+                      key: "delta",
+                      label: workbenchCopy.colDelta,
+                      align: "right",
+                      render: (f) => (
+                        <Badge variant={Number(f.delta ?? 0) === 0 ? "neutral" : "warning"}>
+                          {f.delta !== null && f.delta !== undefined ? formatAmount(f.delta) : "-"}
+                        </Badge>
+                      ),
+                    },
+                    {
                       key: "detail",
                       label: workbenchCopy.colDetail,
                       render: (f) => <Text variant="bodySm">{f.detail}</Text>,
@@ -533,12 +580,18 @@ export function TaxAuditView() {
             {itrDraft && (
               <Card>
                 <Stack gap={3}>
-                  <DetailGrid>
+                  <DetailGrid columns={4}>
                     <DetailField label={workbenchCopy.itrFormLabel} value={itrDraft.itr_form ?? itrForm} />
-                    <DetailField label={workbenchCopy.itrTaxableIncome} value={itrDraft.total_taxable_income} />
-                    <DetailField label={workbenchCopy.itrTdsCredit} value={itrDraft.total_tds_credit} />
+                    <DetailField label={workbenchCopy.regimeLabel} value={itrDraft.regime} />
+                    <DetailField label={workbenchCopy.itrGrossSalaryLabel} value={formatAmount(itrDraft.gross_salary)} />
+                    <DetailField label={workbenchCopy.itrStdDeductionLabel} value={formatAmount(itrDraft.standard_deduction)} />
+                    <DetailField label={workbenchCopy.itrOtherSourcesLabel} value={formatAmount(itrDraft.income_from_other_sources)} />
+                    <DetailField label={workbenchCopy.itrChapterViaLabel} value={formatAmount(itrDraft.chapter_via_deductions)} />
+                    <DetailField label={workbenchCopy.itrTaxableIncome} value={formatAmount(itrDraft.total_taxable_income)} />
+                    <DetailField label={workbenchCopy.itrTdsCredit} value={formatAmount(itrDraft.total_tds_credit)} />
                   </DetailGrid>
-                  <HStack justify="end">
+                  <HStack justify="between" align="center" wrap gap={2}>
+                    <CodeBadge>{`${workbenchCopy.itrDigestLabel}: ${itrDraft.basis_digest.slice(0, 16)}`}</CodeBadge>
                     <Button
                       variant="secondary"
                       icon={<Download size={16} aria-hidden="true" />}

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from typing import Annotated
 
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings, get_settings, resolve_llm_config
 from src.core.db import get_db
+from src.core.pii import mask_sensitive_identifiers
 from src.modules.rag.chunker import chunk_markdown_document
 from src.modules.rag.models import RagKnowledgeChunk
 from src.modules.rag.packs import sync_all_latest_packs, sync_pack_from_url
@@ -38,6 +40,9 @@ class IngestMarkdownRequest(_StrictDTO):
     act_name: str = Field(min_length=1, max_length=120)
     markdown_text: str = Field(min_length=1)
     max_chars: int = Field(default=1200, ge=200, le=4000)
+    # Accepted for compatibility with the Core API knowledge-version registry.
+    # Stored in chunk metadata; does not change the pack-based retrieval model.
+    knowledge_document_version_id: int | None = Field(default=None, gt=0)
 
 
 class MappingFeedbackRequest(_StrictDTO):
@@ -130,6 +135,11 @@ async def ingest_statutory_markdown(
             act_name=body.act_name,
             max_chars=body.max_chars,
         )
+        if body.knowledge_document_version_id is not None:
+            for chunk in chunks:
+                chunk.metadata["knowledge_document_version_id"] = (
+                    body.knowledge_document_version_id
+                )
         return await service.ingest(chunks)
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err
@@ -175,11 +185,21 @@ async def search_rag(
         raise HTTPException(status_code=422, detail=str(err)) from err
 
 
+def _has_valid_citations(answer: str, evidence_count: int) -> bool:
+    if not answer.strip() or evidence_count <= 0:
+        return False
+    citations = re.findall(r"\[(\d+)\]", answer)
+    if not citations:
+        return False
+    return all(1 <= int(number) <= evidence_count for number in citations)
+
+
 async def _build_ask_messages(
     db: AsyncSession,
     body: RagAskRequest,
     search_result: RagSearchResult,
 ) -> list[dict[str, str]]:
+    masked_question = mask_sensitive_identifiers(body.query)
     if search_result.candidates:
         evidence_block = "\n\n".join(
             f"[{idx + 1}] {c.source_name} ({c.scope}): {c.content}"
@@ -187,12 +207,12 @@ async def _build_ask_messages(
         )
         system_prompt = (
             "You are Ordline AI, a Chartered Accountant compliance assistant. "
-            "Answer clearly in plain human-readable prose with concise bullet points "
-            "using the numbered statutory/client evidence below and cite [1], [2]. "
-            "Never copy raw snake_case tags, never output HTML like <br>, and avoid "
-            "wide multi-column tables (max 3 short columns if needed)."
+            "Answer clearly in plain human-readable prose using the numbered "
+            "statutory/client evidence below and cite [1], [2]. Do not copy raw "
+            "internal snake_case tags (like motor_vehicle) and keep any table compact. "
+            "Never invent legal provisions, dates, or citations."
         )
-        user_prompt = f"Question: {body.query}\n\nEvidence:\n{evidence_block}"
+        user_prompt = f"Question: {masked_question}\n\nEvidence:\n{evidence_block}"
     else:
         acts_stmt = (
             select(RagKnowledgeChunk.metadata_json["act"].astext)
@@ -210,12 +230,10 @@ async def _build_ask_messages(
             "You are Ordline AI, a Chartered Accountant compliance assistant for Indian "
             "GST, TDS, Income Tax (Form 3CD/AIS), and Tally accounting. "
             f"Installed knowledge bases: {acts_summary}. "
-            "Format answers with clean headings and bullet points (never output HTML tags "
-            "like <br>, and avoid wide tables with more than 3 columns). Do not invent "
-            "statutory section numbers not in evidence."
+            "For general or meta questions, answer helpfully and concisely without "
+            "inventing statutory section numbers not in evidence."
         )
-        user_prompt = body.query
-
+        user_prompt = masked_question
     messages_payload = [{"role": "system", "content": system_prompt}]
     for turn in body.history[-6:]:
         messages_payload.append({"role": turn.role, "content": turn.content})
@@ -284,7 +302,10 @@ async def ask_rag(
                 resp.raise_for_status()
                 raw_content = resp.json()["choices"][0]["message"].get("content")
                 content = str(raw_content or "").strip()
-                if content:
+                if content and (
+                    not search_result.candidates
+                    or _has_valid_citations(content, len(search_result.candidates))
+                ):
                     return RagAskResponse(
                         answer=content,
                         grounded_via_llm=True,

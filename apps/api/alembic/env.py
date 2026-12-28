@@ -10,6 +10,7 @@ from alembic import context
 from src.core.config import get_settings
 from src.core.db import Base
 from src.modules.accounting import models as _accounting_models  # noqa: F401
+from src.modules.auth import models as _auth_models  # noqa: F401
 from src.modules.clients import models as _clients_models  # noqa: F401
 from src.modules.ingestion import models as _ingestion_models  # noqa: F401
 

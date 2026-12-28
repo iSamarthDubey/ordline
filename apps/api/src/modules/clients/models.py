@@ -24,6 +24,9 @@ class ClientWorkspace(Base):
     __tablename__ = "clients"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    org_id: Mapped[int] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     pan: Mapped[str | None] = mapped_column(String(10), nullable=True)
     gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
